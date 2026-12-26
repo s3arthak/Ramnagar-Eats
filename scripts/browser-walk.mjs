@@ -289,14 +289,14 @@ try {
   // Email OTP create-account: Google is the primary CTA; new users open
   // the email-OTP form via "Create an account". Dev code read from the API.
   await customer.locator(".auth-form-card .auth-switch button").first().click(); // Create an account
-  await waitFor(customer, '.auth-form-card input[placeholder="you@example.com"]', 10000);
-  await customer.fill('.auth-form-card input[placeholder="you@example.com"]', walkEmail);
+  await waitFor(customer, '.auth-form-card input[autocomplete="email"]', 10000);
+  await customer.fill('.auth-form-card input[autocomplete="email"]', walkEmail);
   await sendOtpToCodeStep(customer, ".auth-form-card .auth-submit", '.auth-form-card input[placeholder="······"]');
   const customerCode = await fetch(`http://localhost:5000/api/v1/auth/dev-otp?email=${encodeURIComponent(walkEmail)}`).then((r) => r.json());
   await customer.fill('.auth-form-card input[placeholder="······"]', customerCode.code);
   await customer.click(".auth-form-card .auth-submit");
-  await waitFor(customer, '.auth-form-card input[placeholder="Priya Sharma"]', 10000, "registration details");
-  await customer.fill('.auth-form-card input[placeholder="Priya Sharma"]', "Browser Walker");
+  await waitFor(customer, '.auth-form-card input[autocomplete="name"]', 10000, "registration details");
+  await customer.fill('.auth-form-card input[autocomplete="name"]', "Browser Walker");
   await customer.fill('.auth-form-card input[placeholder="9876543210"]', phone);
   await customer.click(".auth-form-card .auth-submit");
   await waitFor(customer, ".checkout-section", 15000, "checkout after register");
@@ -529,14 +529,14 @@ try {
   await customer.waitForURL(/\/oauth\/callback\?needsAccount=1/, { timeout: 15000 });
   await customer.waitForURL(/\/login\?needsAccount=1/, { timeout: 15000 });
   ok("unknown Google email opens the create-account flow", true);
-  ok("create-account shows NEW HERE + email field", (await customer.locator(".auth-eyebrow:has-text('NEW HERE')").count()) === 1 && (await customer.locator('input[placeholder="you@example.com"]').count()) === 1);
-  await customer.fill('.auth-form-card input[placeholder="you@example.com"]', googleEmail);
+  ok("create-account shows NEW HERE + email field", (await customer.locator(".auth-eyebrow:has-text('NEW HERE')").count()) === 1 && (await customer.locator('input[autocomplete="email"]').count()) === 1);
+  await customer.fill('.auth-form-card input[autocomplete="email"]', googleEmail);
   await sendOtpToCodeStep(customer, ".auth-form-card .auth-submit", '.auth-form-card input[placeholder="······"]');
   const gCode = await fetch(`http://localhost:5000/api/v1/auth/dev-otp?email=${encodeURIComponent(googleEmail)}`).then((r) => r.json());
   await customer.fill('.auth-form-card input[placeholder="······"]', gCode.code);
   await customer.click(".auth-form-card .auth-submit");
-  await waitFor(customer, '.auth-form-card input[placeholder="Priya Sharma"]', 10000, "registration details");
-  await customer.fill('.auth-form-card input[placeholder="Priya Sharma"]', "Google Walker");
+  await waitFor(customer, '.auth-form-card input[autocomplete="name"]', 10000, "registration details");
+  await customer.fill('.auth-form-card input[autocomplete="name"]', "Google Walker");
   await customer.fill('.auth-form-card input[placeholder="9876543210"]', `+919${String(Date.now()).slice(-8)}`);
   await customer.click(".auth-form-card .auth-submit");
   // Lands on home after registration.

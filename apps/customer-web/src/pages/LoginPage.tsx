@@ -268,7 +268,7 @@ export function LoginPage() {
             ) : (
               <p className="auth-copy">Tell us your email and we&apos;ll send a 6-digit code to verify it.</p>
             )}
-            <Input label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required />
+            <Input label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
             {error && <p className="notice notice--error" role="alert">{error}</p>}
             <Button type="submit" loading={submitting} className="auth-submit">
               <Mail size={16} /> Send code
@@ -328,7 +328,7 @@ export function LoginPage() {
             <p className="auth-copy">
               Your email <strong>{email}</strong> is verified. Add your details to finish — next time you sign in with one code.
             </p>
-            <Input label="Your name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Priya Sharma" autoComplete="name" required />
+            <Input label="Your name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
             <Input label="Phone number (optional)" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="9876543210" autoComplete="tel" inputMode="tel" />
             {error && <p className="notice notice--error" role="alert">{error}</p>}
             <Button type="submit" loading={submitting} className="auth-submit" disabled={name.trim().length < 2}>

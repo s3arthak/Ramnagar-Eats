@@ -391,8 +391,11 @@ if (!isProduction) {
     },
   );
 
-  // Development / E2E helper: read the last code sent to an email.
-  router.get(
+}
+
+// Read the last code sent to an email. In production this is available only for
+// the admin account, so the platform owner can read the OTP on the login screen.
+router.get(
     "/dev-otp",
     async (request, response, next) => {
       try {
@@ -408,6 +411,5 @@ if (!isProduction) {
       }
     },
   );
-}
 
 export default router;
