@@ -88,7 +88,7 @@ export function LoginPage() {
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draft = readLoginDraft();
-  const [stage, setStage] = useState<Stage>(draft?.stage ?? (needsAccount ? "email" : "choose"));
+  const [stage, setStage] = useState<Stage>(needsAccount ? "email" : (draft?.stage ?? "choose"));
   const [email, setEmail] = useState(draft?.email ?? (needsAccount && gemail ? gemail : ""));
   const [code, setCode] = useState(draft?.code ?? "");
   const [regToken, setRegToken] = useState(draft?.regToken ?? "");
