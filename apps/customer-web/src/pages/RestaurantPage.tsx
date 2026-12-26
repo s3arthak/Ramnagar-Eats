@@ -1,8 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, Clock3, MapPin, Navigation, Phone, Search, ShoppingBag, Wallet } from "lucide-react";
-// Map (via the map chunk) is pulled in only when a restaurant card renders.
-const RestaurantMap = lazy(() => import("../components/RestaurantMap"));
 import { api } from "../lib/api";
 import type { MenuCategory, Restaurant, RestaurantReviews } from "../lib/types";
 import { useCart } from "../context/CartContext";
@@ -38,8 +36,7 @@ export function RestaurantPage() {
     setLoading(true);
     setError("");
     try {
-      const suffix = place ? `?lat=${place.lat}&lng=${place.lng}` : "";
-      const menu = await api.get<MenuResponse>(`/restaurants/${id}/menu${suffix}`);
+      const menu = await api.get<MenuResponse>(`/restaurants/${id}/menu?lat=${place.lat}&lng=${place.lng}`);
       setData(menu);
       api
         .get<RestaurantReviews>(`/restaurants/${id}/reviews`)
@@ -188,23 +185,6 @@ export function RestaurantPage() {
             </a>
           )}
           {restaurant.phone && <span className="restaurant-phone">{restaurant.phone}</span>}
-        </section>
-      )}
-
-      {restaurant.location && (
-        <section className="restaurant-map-card">
-          <div className="restaurant-map">
-            <Suspense fallback={<div style={{ padding: 24, color: "var(--muted)", fontSize: 14 }}>Loading map…</div>}>
-              <RestaurantMap position={{ lat: restaurant.location.lat, lng: restaurant.location.lng }} />
-            </Suspense>
-          </div>
-          <div className="restaurant-map-info">
-            <div className="map-info-row">
-              <MapPin size={14} className="map-pin-icon" />
-              <span className="map-info-text">{restaurant.address || restaurant.name}</span>
-            </div>
-            <p className="map-info-sub">{restaurant.deliveryTimeMin <= 25 ? '⚡ Fast delivery available' : `Delivery in ${restaurant.deliveryTimeMin}-${restaurant.deliveryTimeMax} min`}</p>
-          </div>
         </section>
       )}
 

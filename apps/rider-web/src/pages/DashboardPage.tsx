@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
@@ -11,7 +11,6 @@ export function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [locationError, setLocationError] = useState("");
 
   // Redirect to setup if profile incomplete
   useEffect(() => {
@@ -40,25 +39,6 @@ export function DashboardPage() {
       api.post<{ riderStatus: string }>("/riders/status", { status }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["rider-me"] }),
   });
-
-  // Location tracking
-  useEffect(() => {
-    if (rider?.riderStatus !== "ONLINE" && rider?.riderStatus !== "BUSY") return;
-    const watchId = navigator.geolocation?.watchPosition(
-      (pos) => {
-        api.post("/riders/location", {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          heading: pos.coords.heading ?? undefined,
-          speed: pos.coords.speed ?? undefined,
-        }).catch(() => {});
-      },
-      () => setLocationError("Location access denied"),
-      { enableHighAccuracy: true, maximumAge: 10_000 },
-    );
-    return () => { if (watchId !== undefined) navigator.geolocation?.clearWatch(watchId); };
-  }, [rider?.riderStatus]);
 
   // Socket for real-time updates
   useEffect(() => {
@@ -107,10 +87,6 @@ export function DashboardPage() {
             {isOnline ? "Go Offline" : "Go Online"}
           </button>
         </div>
-      )}
-
-      {locationError && (
-        <p className="error-text" style={{ textAlign: "center", marginBottom: 8 }}>{locationError}</p>
       )}
 
       {/* Active Delivery */}

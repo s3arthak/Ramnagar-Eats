@@ -125,8 +125,8 @@ const messages = {
   welcome(name: string): Mail {
     return {
       subject: `Welcome to ${config.brandName} 🍽️`,
-      text: `Hi ${name},\n\nWelcome to ${config.brandName}! Your account is ready.\n\nOrder from kitchens around the corner and track it live.`,
-      html: brandedHtml(`Welcome, ${name}! 👋`, [`Your ${config.brandName} account is ready.`, "Order from kitchens around the corner and track your delivery live."], {
+      text: `Hi ${name},\n\nWelcome to ${config.brandName}! Your account is ready.\n\nOrder from kitchens around the corner and follow your order status in your account.`,
+      html: brandedHtml(`Welcome, ${name}! 👋`, [`Your ${config.brandName} account is ready.`, "Order from kitchens around the corner and follow your order status in your account."], {
         cta: { label: "Browse restaurants", url: customerWebUrl() },
       }),
     };
@@ -134,9 +134,9 @@ const messages = {
   orderConfirmed(details: OrderEmailDetails): Mail {
     return {
       subject: `Order ${details.orderNumber} confirmed`,
-      text: `${orderLine(details)} is confirmed.\n\nTrack it live: ${trackUrl(details.orderId)}`,
+      text: `${orderLine(details)} is confirmed.\n\nView your order status: ${trackUrl(details.orderId)}`,
       html: brandedHtml("Order confirmed 🎉", [`${orderLine(details)} is confirmed and the kitchen has been notified.`], {
-        cta: { label: "Track order", url: trackUrl(details.orderId) },
+        cta: { label: "View order status", url: trackUrl(details.orderId) },
       }),
     };
   },
@@ -144,9 +144,9 @@ const messages = {
     const status = prettyStatus(details.status ?? "updated");
     return {
       subject: `Order ${details.orderNumber} — ${status}`,
-      text: `Your order ${details.orderNumber} is now: ${status}.\n\nTrack it live: ${trackUrl(details.orderId)}`,
-      html: brandedHtml(`Order ${status}`, [`Your order ${details.orderNumber} is now: <b>${status}</b>.`, "Follow every step live on the tracking page."], {
-        cta: { label: "Track order", url: trackUrl(details.orderId) },
+      text: `Your order ${details.orderNumber} is now: ${status}.\n\nView your order status: ${trackUrl(details.orderId)}`,
+      html: brandedHtml(`Order ${status}`, [`Your order ${details.orderNumber} is now: <b>${status}</b>.`, "Check your order status in your account."], {
+        cta: { label: "View order status", url: trackUrl(details.orderId) },
       }),
     };
   },

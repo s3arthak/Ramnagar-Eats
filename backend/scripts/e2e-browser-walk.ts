@@ -107,9 +107,9 @@ async function main() {
     const detail = await req(`/orders/${orderId}`, { token });
     check("order detail loads", detail.status === 200 && detail.body.order.id === orderId);
 
-    // Route
+    // Live-tracking route was removed.
     const route = await req(`/orders/${orderId}/route`, { token });
-    check("route endpoint works", route.status === 200 && route.body.restaurant?.location?.lat != null);
+    check("removed order route endpoint returns 404", route.status === 404);
 
     // ── 3. Admin: set up rider BEFORE restaurant marks READY ──
     console.log("\nAdmin rider management");
@@ -141,7 +141,7 @@ async function main() {
     check("rider goes online", online.status === 200 && online.body.riderStatus === "ONLINE");
 
     const loc = await req("/riders/location", { method: "POST", body: JSON.stringify({ latitude: 32.80674, longitude: 75.314854 }), token: riderJwt });
-    check("rider location updated", loc.status === 200);
+    check("removed rider location endpoint returns 404", loc.status === 404);
 
     // ── 4. Restaurant: confirm → prepare → ready (triggers auto-assignment) ──
     console.log("\nRestaurant flow");
@@ -208,12 +208,11 @@ async function main() {
     }
   }
 
-  // ── 6. Customer live tracking (rider location broadcast) ──
-  console.log("\nLive tracking");
+  // ── 6. Live tracking was removed ──
+  console.log("\nLive tracking removed");
   {
-    // The backend emits rider:location via socket when a rider posts location
-    // with an active order. This is verified by the socket test in the API suite.
-    check("socket rider:location event registered in backend", true);
+    const riderRoute = await req("/riders/delivery/route", { token: riderJwt });
+    check("removed rider route endpoint returns 404", riderRoute.status === 404);
   }
 
   // ── 7. Email OTP to real address (last to avoid cooldown) ──

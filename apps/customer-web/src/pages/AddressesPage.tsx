@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { LocateFixed, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
+import { MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useConfig } from "../lib/config";
 import type { Address } from "../lib/types";
 import { useToast } from "../context/ToastContext";
 import { EmptyState, ErrorState } from "../components/ui/StateViews";
@@ -15,6 +16,8 @@ type AddressFormValues = {
   state: string;
   locality: string;
   isDefault: boolean;
+  latitude?: number;
+  longitude?: number;
 };
 
 const EMPTY_FORM: AddressFormValues = { label: "Home", formattedAddress: "", pincode: "", city: "", state: "", locality: "", isDefault: false };
@@ -137,29 +140,23 @@ export function AddressesPage() {
 
 function AddressForm({ initial, onClose, onSaved }: { initial: AddressFormValues; onClose: () => void; onSaved: () => Promise<void> }) {
   const { push } = useToast();
-  const [form, setForm] = useState<AddressFormValues & { latitude?: number; longitude?: number }>(initial as AddressFormValues & { latitude?: number; longitude?: number });
+  const { serviceCenter } = useConfig();
+  const [form, setForm] = useState<AddressFormValues>(initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-
-  function useCurrent() {
-    navigator.geolocation?.getCurrentPosition((value) =>
-      setForm((current) => ({ ...current, latitude: value.coords.latitude, longitude: value.coords.longitude })),
-    );
-  }
 
   async function save() {
     setError("");
     setSaving(true);
     try {
-      const body: any = { ...form };
-      // Use current location if available, otherwise skip coordinates
-      if (form.latitude) body.latitude = form.latitude;
-      else body.latitude = 32.80674; // Default to Ramnagar area
-      if (form.longitude) body.longitude = form.longitude;
-      else body.longitude = 75.314854; // Default to Ramnagar area
+      const body: AddressFormValues = {
+        ...form,
+        latitude: form.latitude ?? serviceCenter.lat,
+        longitude: form.longitude ?? serviceCenter.lng,
+      };
       if (form.id) {
-        const { id: _id, ...rest } = body;
-        await api.patch(`/users/addresses/${_id}`, rest);
+        const { id, ...rest } = body;
+        await api.patch(`/users/addresses/${id}`, rest);
         push("Address updated", { tone: "success" });
       } else {
         await api.post("/users/addresses", body);
@@ -204,7 +201,7 @@ function AddressForm({ initial, onClose, onSaved }: { initial: AddressFormValues
           </label>
           <label>
             State
-            <input value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} placeholder="Maharashtra" />
+            <input value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} placeholder="Jammu & Kashmir" />
           </label>
           <label>
             Locality / area
@@ -212,9 +209,6 @@ function AddressForm({ initial, onClose, onSaved }: { initial: AddressFormValues
           </label>
 
         </div>
-        <button className="gps" onClick={useCurrent}>
-          <LocateFixed size={18} /> Use my current location
-        </button>
         <label className="address-default-toggle">
           <input type="checkbox" checked={form.isDefault} onChange={(event) => setForm({ ...form, isDefault: event.target.checked })} />
           Set as my default delivery address
@@ -227,7 +221,7 @@ function AddressForm({ initial, onClose, onSaved }: { initial: AddressFormValues
         <button className="confirm" disabled={!form.formattedAddress.trim() || !form.pincode.trim() || saving} onClick={() => void save()}>
           {saving ? "Saving…" : "Save address"}
         </button>
-        <p className="address-note">Address will be saved without coordinates. For better accuracy, use "Use my current location".</p>
+        <p className="address-note">We check your saved address against our delivery area at checkout.</p>
       </section>
     </div>
   );

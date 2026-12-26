@@ -8,6 +8,8 @@ export interface AppConfig {
   deliveryFeeFreeAbove: number;
   serviceRadiusKm: number;
   serviceCenter: { lat: number; lng: number };
+  serviceArea: { address: string; pincode: string };
+  phoneCountryCode: string;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -17,6 +19,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   deliveryFeeFreeAbove: 0,
   serviceRadiusKm: 15,
   serviceCenter: { lat: 32.80674, lng: 75.314854 },
+  serviceArea: { address: "Ramnagar, Jammu", pincode: "182122" },
+  phoneCountryCode: "91",
 };
 
 let cached: AppConfig | null = null;

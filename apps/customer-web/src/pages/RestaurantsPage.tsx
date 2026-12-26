@@ -42,7 +42,7 @@ const PRICE_OPTIONS = [
   { value: "500", label: "Under ₹500" },
 ];
 
-export function RestaurantsPage({ onOpenLocation }: { onOpenLocation: () => void }) {
+export function RestaurantsPage() {
   const { place } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
@@ -73,10 +73,8 @@ export function RestaurantsPage({ onOpenLocation }: { onOpenLocation: () => void
   const buildUrl = useCallback(
     (page: number) => {
       const params = new URLSearchParams();
-      if (place) {
-        params.set("lat", String(place.lat));
-        params.set("lng", String(place.lng));
-      }
+      params.set("lat", String(place.lat));
+      params.set("lng", String(place.lng));
       if (query) params.set("q", query);
       if (sort) params.set("sort", sort);
       if (rating) params.set("rating", rating);
@@ -131,17 +129,7 @@ export function RestaurantsPage({ onOpenLocation }: { onOpenLocation: () => void
           <p className="eyebrow">DISCOVER</p>
           <h1>{query ? `Results for “${query}”` : "All restaurants"}</h1>
           <p className="listing-sub">
-            {place ? (
-              <>
-                Delivering to <button onClick={onOpenLocation}>{place.label} · {place.pincode}</button>
-              </>
-            ) : (
-              <>
-                <button onClick={onOpenLocation}>
-                  <MapPin size={14} /> Set your location to see restaurants
-                </button>
-              </>
-            )}
+            <MapPin size={14} /> Delivering to {place.label} · {place.pincode}
           </p>
         </div>
       </div>

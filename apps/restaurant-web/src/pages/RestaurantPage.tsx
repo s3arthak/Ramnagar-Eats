@@ -1,10 +1,7 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import type { RestaurantProfile } from "../lib/types";
 import { ImageUploader } from "../components/ui/ImageUploader";
-
-// The location picker (and its map chunk) loads only when this page mounts.
-const LocationPicker = lazy(() => import("../components/LocationPicker"));
 
 export function RestaurantPage({ restaurant, onChange }: { restaurant: RestaurantProfile | null; onChange: (restaurant: RestaurantProfile) => void }) {
   const [form, setForm] = useState<RestaurantProfile>(() =>
@@ -31,6 +28,8 @@ export function RestaurantPage({ restaurant, onChange }: { restaurant: Restauran
   const [hydrated, setHydrated] = useState(restaurant !== null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [latitude, setLatitude] = useState(() => (restaurant?.location ? String(restaurant.location.lat) : ""));
+  const [longitude, setLongitude] = useState(() => (restaurant?.location ? String(restaurant.location.lng) : ""));
 
   // The profile is fetched async in App, so on a fresh page load this component
   // mounts with restaurant === null and the form initializes empty. Hydrate the
@@ -38,12 +37,35 @@ export function RestaurantPage({ restaurant, onChange }: { restaurant: Restauran
   useEffect(() => {
     if (restaurant && !hydrated) {
       setForm(restaurant);
+      setLatitude(restaurant.location ? String(restaurant.location.lat) : "");
+      setLongitude(restaurant.location ? String(restaurant.location.lng) : "");
       setHydrated(true);
     }
   }, [restaurant, hydrated]);
 
   function update<K extends keyof RestaurantProfile>(key: K, value: RestaurantProfile[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  // Kitchen coordinates are entered manually; there is no map or GPS permission.
+  // Save them only when both values form a valid coordinate pair.
+  function updateCoordinate(axis: "lat" | "lng", raw: string) {
+    const nextLat = axis === "lat" ? raw : latitude;
+    const nextLng = axis === "lng" ? raw : longitude;
+    if (axis === "lat") setLatitude(raw);
+    else setLongitude(raw);
+    const lat = Number(nextLat);
+    const lng = Number(nextLng);
+    const valid =
+      nextLat.trim() !== "" &&
+      nextLng.trim() !== "" &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180;
+    update("location", valid ? { lat, lng } : null);
   }
 
   async function save(event: FormEvent) {
@@ -147,19 +169,38 @@ export function RestaurantPage({ restaurant, onChange }: { restaurant: Restauran
             <input type="number" min={5} value={form.deliveryTimeMax} onChange={(event) => update("deliveryTimeMax", Number(event.target.value))} />
           </label>
           <div className="wide location-field">
-            <span className="field-label">Kitchen location</span>
-            <Suspense fallback={<div className="map" style={{ display: "grid", placeItems: "center", color: "#657a72", fontSize: 14 }}>Loading map…</div>}>
-              <LocationPicker
-                lat={form.location?.lat}
-                lng={form.location?.lng}
-                onChange={(latitude, longitude) => update("location", { lat: latitude, lng: longitude })}
-              />
-            </Suspense>
-            {form.location ? (
-              <p className="field-hint">
-                Saved coordinates: {form.location.lat.toFixed(5)}, {form.location.lng.toFixed(5)}
-              </p>
-            ) : null}
+            <span className="field-label">Kitchen coordinates</span>
+            <div className="coordinate-fields">
+              <label>
+                Latitude
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={-90}
+                  max={90}
+                  value={latitude}
+                  onChange={(event) => updateCoordinate("lat", event.target.value)}
+                  placeholder="32.80674"
+                />
+              </label>
+              <label>
+                Longitude
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={-180}
+                  max={180}
+                  value={longitude}
+                  onChange={(event) => updateCoordinate("lng", event.target.value)}
+                  placeholder="75.314854"
+                />
+              </label>
+            </div>
+            <p className="field-hint">
+              Used to calculate delivery and assign riders. Enter both coordinates in decimal degrees. Leave both empty to keep the current coordinates.
+            </p>
           </div>
           <label>
             Opening time (24h, optional)

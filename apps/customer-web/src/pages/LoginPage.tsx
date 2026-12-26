@@ -8,6 +8,10 @@ import type { User } from "../lib/types";
 import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
 import { GoogleIcon } from "../components/GoogleIcon";
+// Phone sign-in is turned off for now. Keep this import if you turn it back on.
+// import { PhoneOtpLogin } from "../components/PhoneOtpLogin";
+// import { isFirebaseConfigured } from "../lib/firebase";
+import { safeInternalPath } from "../lib/navigation";
 
 type Stage = "choose" | "email" | "code" | "details";
 
@@ -17,7 +21,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const stateFrom = (location.state as { from?: string } | null)?.from;
+  const from = safeInternalPath(stateFrom ?? searchParams.get("next") ?? "/", "/");
 
   // Google sign-in found no account — open the create-account flow directly.
   const needsAccount = searchParams.get("needsAccount") === "1";
@@ -146,30 +151,28 @@ export function LoginPage() {
             <br />
             <i>brought to your door.</i>
           </h1>
-          <p>Browse the best kitchens near you, order in a few taps, and follow every step live — from stove to doorstep.</p>
+          <p>Browse the best kitchens near you, order in a few taps, and follow your order status from stove to doorstep.</p>
           <ul className="auth-perks">
-            <li><span className="perk-icon">✦</span> One Google sign-in, every time</li>
-            <li><span className="perk-icon">★</span> Live tracking from kitchen to door</li>
+            <li><span className="perk-icon">✦</span> Sign in with Google or email in seconds</li>
+            <li><span className="perk-icon">★</span> Clear order-status updates from kitchen to door</li>
             <li><span className="perk-icon">✦</span> Saved addresses, one-tap checkout</li>
           </ul>
         </div>
       </section>
       <section className="auth-form">
         {stage === "choose" && (
-          <div className="auth-form-card">
-            <p className="eyebrow auth-eyebrow">WELCOME</p>
-            <h2 className="auth-title">Sign in to start ordering</h2>
-            <p className="auth-copy">Use your Google account — your order history and saved addresses will be waiting.</p>
+          <div className="auth-form-card" aria-label="Sign in">
+            <p className="eyebrow auth-eyebrow">SIGN IN</p>
+            <h2 className="auth-title">Welcome back</h2>
             <div className="oauth-options">
               <Button type="button" variant="secondary" className="oauth-option oauth-option--google" onClick={startGoogle}>
                 <GoogleIcon size={20} /> Continue with Google
               </Button>
             </div>
-            <div className="auth-divider"><span>or</span></div>
             <p className="auth-switch">
-              New here?{" "}
+              Prefer email?{" "}
               <button type="button" onClick={() => setStage("email")}>
-                Create an account
+                Continue with email
               </button>
             </p>
           </div>
@@ -245,7 +248,7 @@ export function LoginPage() {
             <p className="eyebrow auth-eyebrow">ALMOST THERE</p>
             <h2 className="auth-title">Tell us who you are</h2>
             <p className="auth-copy">
-              Your email <strong>{email}</strong> is verified. Add your details to finish — then next time it&apos;s one tap with Google.
+              Your email <strong>{email}</strong> is verified. Add your details to finish — then next time it&apos;s one code on your mobile.
             </p>
             <Input label="Your name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Priya Sharma" autoComplete="name" required />
             <Input label="Phone number (optional)" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="9876543210" autoComplete="tel" inputMode="tel" />

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes, useLocation as useRouterLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 // CSS order matters: shared/ui styles first, then the customer-app Swiggy token
 // override LAST so its :root variables win the cascade.
 import "./App.css";
@@ -12,13 +12,13 @@ import { loadConfig } from "./lib/config";
 void loadConfig();
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
-import { LocationProvider, useLocation } from "./context/LocationContext";
+import { LocationProvider } from "./context/LocationContext";
 import { ToastProvider } from "./context/ToastContext";
 import { Layout } from "./components/Layout";
-import { LocationSheet } from "./components/LocationSheet";
 import { CartDrawer } from "./components/CartDrawer";
 import { RequireAuth } from "./components/RequireAuth";
-import { NotificationPrompt } from "./components/NotificationPrompt";
+import { InstallPrompt } from "./components/InstallPrompt";
+import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
 
 // Routes are code-split so the initial bundle stays small on mobile connections
 // — each chunk loads on first navigation to that page.
@@ -47,16 +47,6 @@ function PageFallback() {
 }
 
 function Shell() {
-  const { place } = useLocation();
-  const routerLocation = useRouterLocation();
-  // Ask for the delivery area on the home page only — never pop the sheet over
-  // login/sign-up (the OAuth phone step) or while the user is mid-flow elsewhere.
-  const [locationOpen, setLocationOpen] = useState(() => !place && routerLocation.pathname === "/");
-
-  useEffect(() => {
-    if (!place && routerLocation.pathname === "/") setLocationOpen(true);
-  }, [place, routerLocation.pathname]);
-
   return (
     <>
       <Suspense fallback={<PageFallback />}>
@@ -64,23 +54,23 @@ function Shell() {
           <Route
             path="/"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
-                <HomePage onOpenLocation={() => setLocationOpen(true)} />
+              <Layout>
+                <HomePage />
               </Layout>
             }
           />
           <Route
             path="/restaurants"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
-                <RestaurantsPage onOpenLocation={() => setLocationOpen(true)} />
+              <Layout>
+                <RestaurantsPage />
               </Layout>
             }
           />
           <Route
             path="/restaurant/:id"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RestaurantPage />
               </Layout>
             }
@@ -88,7 +78,7 @@ function Shell() {
           <Route
             path="/cart"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <CartPage />
               </Layout>
             }
@@ -96,7 +86,7 @@ function Shell() {
           <Route
             path="/checkout"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RequireAuth>
                   <CheckoutPage />
                 </RequireAuth>
@@ -106,7 +96,7 @@ function Shell() {
           <Route
             path="/addresses"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RequireAuth>
                   <AddressesPage />
                 </RequireAuth>
@@ -116,7 +106,7 @@ function Shell() {
           <Route
             path="/order/:id/success"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RequireAuth>
                   <OrderSuccessPage />
                 </RequireAuth>
@@ -126,7 +116,7 @@ function Shell() {
           <Route
             path="/orders"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RequireAuth>
                   <OrdersPage />
                 </RequireAuth>
@@ -136,7 +126,7 @@ function Shell() {
           <Route
             path="/orders/:id"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RequireAuth>
                   <OrderDetailPage />
                 </RequireAuth>
@@ -146,7 +136,7 @@ function Shell() {
           <Route
             path="/profile"
             element={
-              <Layout onOpenLocation={() => setLocationOpen(true)}>
+              <Layout>
                 <RequireAuth>
                   <ProfilePage />
                 </RequireAuth>
@@ -157,9 +147,9 @@ function Shell() {
           <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
         </Routes>
       </Suspense>
-      {locationOpen && <LocationSheet onClose={() => setLocationOpen(false)} />}
       <CartDrawer />
-      <NotificationPrompt />
+      <InstallPrompt />
+      <PwaUpdatePrompt />
     </>
   );
 }

@@ -29,12 +29,6 @@ export interface DeliveryAddress {
   longitude?: number;
 }
 
-export interface RouteResult {
-  distanceMeters: number;
-  durationSeconds: number;
-  polyline: [number, number][];
-}
-
 export interface Order {
   id: string;
   orderNumber: string;
@@ -63,8 +57,6 @@ export type OrderStatus =
 
 export interface ActiveDelivery {
   order: (Order & {
-    restaurantLocation?: { lat: number; lng: number };
     restaurantPhone?: string;
-    route?: RouteResult;
   }) | null;
 }

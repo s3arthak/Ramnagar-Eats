@@ -169,11 +169,3 @@ export interface RestaurantReviews {
   reviews: RestaurantReview[];
   summary: { average: number; count: number; breakdown: { star: number; count: number }[] };
 }
-
-/** Restaurant → delivery route returned by GET /orders/:id/route. */
-export interface OrderRoute {
-  restaurant: { id: string; name: string; phone?: string; location: { lat: number; lng: number } } | null;
-  delivery: { address: Order["deliveryAddress"]; location: { lat: number; lng: number } | null };
-  route: { distanceMeters: number; durationSeconds: number; polyline: [number, number][] } | null;
-  eta: { at: string; minutes: number | null; distanceKm: number | null } | null;
-}

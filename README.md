@@ -20,6 +20,7 @@ Hyperlocal food delivery for one configured service area: **Ramnagar, Jammu** (c
 ## Local development
 
 1. Copy `.env.example` to `.env` and adjust `MONGODB_URI`, `SERVICE_CENTER_LAT/LNG`, `SERVICE_RADIUS_KM`.
+   For phone sign-in, copy `apps/customer-web/.env.example` to `apps/customer-web/.env.local` and add the public Firebase web values. See `docs/migration/firebase-setup.md`.
 2. Install packages: `npm install`.
 3. Start MongoDB. With Docker: `docker compose up mongodb` (or use your own MongoDB).
 4. Seed sample data: `npm run seed --workspace=backend` — creates 12 restaurants, menus, coupons, and demo accounts.
@@ -31,7 +32,7 @@ Hyperlocal food delivery for one configured service area: **Ramnagar, Jammu** (c
 
 ## Demo accounts (seeded)
 
-All accounts log in with **email + OTP** (or Google) — there are no passwords. In development the code is printed to the API log and is also readable from the non-production helper `GET /api/v1/auth/dev-otp?email=...` (used by the E2E tests; never enabled with `NODE_ENV=production`).
+All accounts log in with **email + OTP** (or Google) — there are no passwords. Customers use Firebase **Phone OTP** when Firebase is configured; Google/email fallback stays available only while public Firebase config is absent. In development the code is printed to the API log and is also readable from the non-production helper `GET /api/v1/auth/dev-otp?email=...` (used by the E2E tests; never enabled with `NODE_ENV=production`).
 
 | Role | Phone |
 | --- | --- |
@@ -52,9 +53,9 @@ npm run typecheck --workspace=backend
 npm run build
 ```
 
-The API test suite covers the full customer flow (OTP register → login → browse → menu → coupon → order), every documented failure case (out-of-stock, invalid/expired coupon, wrong address, closed restaurant, price tampering, duplicate submissions, cross-restaurant cart), restaurant status transitions, owner authorization boundaries, admin operations, real-time Socket.IO events, the complete OTP security matrix (wrong/expired/reused codes, attempt lockout, resend cooldown, duplicate phones, role spoofing), and the service-area rules (inside/exactly-at/outside radius, admin radius changes taking effect immediately, out-of-area orders rejected server-side).
+The API test suite covers the full customer flow (OTP register → login → browse → menu → coupon → order), every documented failure case (out-of-stock, invalid/expired coupon, wrong address, closed restaurant, price tampering, duplicate submissions, cross-restaurant cart), restaurant status transitions, owner authorization boundaries, admin operations, real-time Socket.IO events, the complete OTP security matrix (wrong/expired/reused codes, attempt lockout, resend cooldown, duplicate phones, role spoofing), the service-area rules (inside/exactly-at/outside radius, admin radius changes taking effect immediately, out-of-area orders rejected server-side), and that removed live-tracking endpoints return 404.
 
-The API test suite currently passes **211/211** checks (including rider delivery flow, cross-role auth, and admin rider management). With the apps running locally, a real-browser walkthrough (Playwright driving Edge) verifies the whole flow end to end — including the real-time order flow (restaurant receives the new-order toast/tile live, both sides update without reloads), the live tracking map with route + dynamic ETA, and the Google OAuth round-trip (currently **76/76** checks):
+The API test suite currently passes **273/273** checks (including rider delivery flow, cross-role auth, admin rider management, Firebase customer identity mapping, FCM token ownership/preferences, admin notification validation, and notification URL allowlisting). The real-browser walkthrough (Playwright driving Edge) covers the full order flow, real-time status updates, Google OAuth, admin, mobile overflow, and checks that removed map/tracking UI is absent. It requires a local full stack and was not run in the migration environment; see `docs/migration/test-baseline.md` for the recorded limits:
 
 ```bash
 node scripts/browser-walk.mjs   # needs Edge, MongoDB, and the three apps running
@@ -63,30 +64,31 @@ node scripts/e2e-browser-walk.ts  # HTTP-only e2e (needs running server on :5000
 
 ## Feature summary
 
-- **Customer**: homepage with search + cuisine categories + restaurant sections, filterable/sortable restaurant listing (`/restaurants`), restaurant detail with menu search, sticky categories and item customizations (`/restaurant/:id`), **email + Google OTP auth** (no passwords; OTP with expiry, resend timer, attempt lockout and reuse prevention), service-area validation with map + pincode, cart with single-restaurant rule, free-delivery progress and coupon rack (drawer + `/cart`), address book with city/state/locality (`/addresses`), checkout with backend-validated coupons, out-of-area address blocking and COD/mock payment (`/checkout`), order confirmation (`/order/:id/success`), order history + real-time tracking timeline (`/orders`, `/orders/:id`) with a **live route map** (restaurant 🍴 → home 🏠 markers, road-route polyline, auto-fit bounds, dynamic ETA countdown), **in-app status-change toasts**, and **Call restaurant / Get directions** actions on the tracking page, reorder, profile (`/profile`). Restaurant pages show the **phone (Call button), live location mini-map + directions link, and a dynamic reviews section** (star breakdown + recent reviews) — nothing hardcoded.
-- **Restaurant**: dashboard with live stats, order queue with accept/reject/prepare/ready/rider-assigned/rider-accepted/picked-up/out-for-delivery/delivered actions and real-time new-order toasts (Socket.IO), **customer phone with a tap-to-call link on every order tile**, open/close toggle, full menu management (categories + items, availability, pricing, veg/popular flags), profile management.
-- **Rider**: dashboard with online/offline toggle, active delivery view with navigation, delivery lifecycle (accept → arrive at restaurant → pickup with OTP → start delivery → deliver with OTP verification), location updates, delivery history, earnings stats.
-- **Admin** (in the restaurant app at `/admin`): platform metrics, restaurant approve/disable, users, all orders.
-- **Backend**: role-based auth (`CUSTOMER` / `RESTAURANT` / `ADMIN`) via OTP only, hashed OTP storage (scrypt), consistent `{ success, message, code }` error responses, server-authoritative order pricing (menu prices and coupons are re-verified from the DB at order time — client totals are never trusted), order item snapshots, idempotent order creation, replaceable payment layer (`CODPayment` / `MockPayment`), **routing service** (`GET /orders/:id/route` — Mapbox Directions when `MAPBOX_ACCESS_TOKEN` is set, geodesic fallback otherwise; route cached per order, ETA dynamic), public **reviews endpoint** (`GET /restaurants/:id/reviews` with star breakdown), transactional `EmailService` abstraction (console provider in dev; Brevo SMTP live — wired to welcome, OTP, **order confirmation, order status, and cancellation** emails with branded HTML templates; dev OTP codes are printed to the server log), admin-controlled service area (lat/lng/address/pincode/radius in MongoDB — serviceability is re-checked at checkout and enforced at order creation, so the radius rule cannot be bypassed via the API).
+- **Customer**: installable PWA with manifest, icons, safe service-worker caching, offline fallback, and install/update prompts; homepage with search + cuisine categories + restaurant sections, filterable/sortable restaurant listing (`/restaurants`), restaurant detail with menu search, sticky categories and item customizations (`/restaurant/:id`), **Firebase Phone OTP plus email + Google fallback auth** (no passwords; OTP with expiry, resend timer, attempt lockout and reuse prevention), delivery browsing in the configured service area (no GPS or map prompt), cart with single-restaurant rule, free-delivery progress and coupon rack (drawer + `/cart`), manual address book with city/state/locality (`/addresses`), checkout with backend-validated coupons, out-of-area address blocking and COD/mock payment (`/checkout`), order confirmation (`/order/:id/success`), order history + real-time status timeline (`/orders`, `/orders/:id`) with the server order ETA, **in-app status-change toasts**, and **Call restaurant / Get directions** actions on the order page, reorder, profile (`/profile`) with notification settings (FCM enable/disable and promotional opt-in). Restaurant pages show the **phone (Call button), directions link, and a dynamic reviews section** (star breakdown + recent reviews) — no embedded map.
+- **Restaurant**: dashboard with live stats, order queue with accept/reject/prepare/ready/rider-assigned/rider-accepted/picked-up/out-for-delivery/delivered actions and real-time new-order toasts (Socket.IO), **customer phone with a tap-to-call link on every order tile**, open/close toggle, full menu management (categories + items, availability, pricing, veg/popular flags), profile management with manual kitchen coordinates.
+- **Rider**: dashboard with online/offline toggle, active delivery view with an external maps link, delivery lifecycle (accept → arrive at restaurant → pickup with OTP → start delivery → deliver with OTP verification), delivery history, earnings stats.
+- **Admin** (in the restaurant app at `/admin`): platform metrics, restaurant approve/disable, riders, users, orders, service area, coupons, banners.
+- **Backend**: role-based auth (`CUSTOMER` / `RESTAURANT` / `ADMIN` / `RIDER`) via OTP only, hashed OTP storage (scrypt), consistent `{ success, message, code }` error responses, server-authoritative order pricing (menu prices and coupons are re-verified from the DB at order time — client totals are never trusted), order item snapshots, idempotent order creation, replaceable payment layer (`CODPayment` / `MockPayment`), order status timeline and ETA from the order record (no live GPS tracking or route service), public **reviews endpoint** (`GET /restaurants/:id/reviews` with star breakdown), transactional `EmailService` abstraction (console provider in dev; Brevo SMTP live — wired to welcome, OTP, **order confirmation, order status, and cancellation** emails with branded HTML templates; dev OTP codes are printed to the server log), admin-controlled service area (lat/lng/address/pincode/radius in MongoDB — serviceability is re-checked at checkout and enforced at order creation, so the radius rule cannot be bypassed via the API).
 
 ## API overview
 
 ```
 POST /api/v1/auth/send-otp · POST /api/v1/auth/verify-otp · POST /api/v1/auth/register
-POST /api/v1/auth/logout · GET /api/v1/auth/me
+POST /api/v1/auth/firebase · POST /api/v1/auth/logout · GET /api/v1/auth/me
 GET  /api/v1/restaurants · GET /api/v1/restaurants/:id · GET /api/v1/restaurants/:id/menu
 GET  /api/v1/categories · GET /api/v1/locations/serviceability · GET /api/v1/config
 POST /api/v1/coupons/validate
-POST /api/v1/orders · GET /api/v1/orders · GET /api/v1/orders/:id · GET /api/v1/orders/:id/route · PATCH /api/v1/orders/:id/cancel
+POST /api/v1/orders · GET /api/v1/orders · GET /api/v1/orders/:id · PATCH /api/v1/orders/:id/cancel
 GET  /api/v1/restaurants/:id/reviews
+GET  /api/v1/push/config · POST/DELETE /api/v1/push/tokens · GET /api/v1/push/status · GET/PATCH /api/v1/push/preferences
+POST /api/v1/admin/notifications/send
 GET  /api/v1/users/addresses · POST | PATCH | DELETE /api/v1/users/addresses[/:id]
 GET  /api/v1/restaurant/orders · PATCH /api/v1/restaurant/orders/:id/status · PATCH /api/v1/restaurant/status · GET /api/v1/restaurant/dashboard
 GET  /api/v1/restaurants/me ... (owner profile, categories, menu items)
 GET  /api/v1/admin/metrics | restaurants | users | orders | riders · GET/PATCH /api/v1/admin/service-area · PATCH /api/v1/admin/restaurants/:id · PATCH /api/v1/admin/riders/:id
-POST /api/v1/riders/setup · POST /api/v1/riders/status · POST /api/v1/riders/location · GET /api/v1/riders/me · PATCH /api/v1/riders/me
-GET  /api/v1/riders/delivery/active · GET /api/v1/riders/delivery/route · GET /api/v1/riders/deliveries
+POST /api/v1/riders/setup · POST /api/v1/riders/status · GET /api/v1/riders/me · PATCH /api/v1/riders/me
+GET  /api/v1/riders/delivery/active · GET /api/v1/riders/deliveries
 POST /api/v1/riders/delivery/:orderId/accept | reject | arrived | pickup | start-delivery | deliver
-GET  /api/v1/riders/nearby
 ```
 
 ## Production stack

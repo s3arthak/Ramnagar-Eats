@@ -1,4 +1,4 @@
-export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:5000/api/v1";
+export const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "https://ramnagar-eats-api.onrender.com/api/v1" : "http://localhost:5000/api/v1");
 const TOKEN_KEY = "restaurant-token";
 
 export class ApiError extends Error {

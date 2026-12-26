@@ -243,7 +243,7 @@ export function CheckoutPage() {
           <div className="trust-badges">
             <span>🍲 Fresh food</span>
             <span>✓ Verified kitchen</span>
-            <span>📍 Live tracking</span>
+            <span>🔔 Order status updates</span>
           </div>
           <button className="confirm" disabled={!selectedAddress || placing} onClick={() => void placeOrder()}>
             {placing ? "Placing order…" : `Place order · ${inr(total)}`}

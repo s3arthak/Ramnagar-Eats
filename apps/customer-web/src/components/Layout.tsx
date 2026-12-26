@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useLocation } from "../context/LocationContext";
 
-export function Layout({ children, onOpenLocation }: { children: React.ReactNode; onOpenLocation: () => void }) {
+export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const { itemCount, setDrawerOpen } = useCart();
   const { place } = useLocation();
@@ -19,13 +19,13 @@ export function Layout({ children, onOpenLocation }: { children: React.ReactNode
           <img className="brand-logo" src="/logo-mark.svg" alt="" width="40" height="40" />
           <span className="brand-name">Ramnagar <b>Eats</b></span>
         </Link>
-        <button className="location-button" onClick={onOpenLocation} aria-label="Change delivery location">
+        <div className="location-button" aria-label={`Delivery area: ${place.label}`}>
           <MapPin size={17} />
           <span>
-            <small>DELIVERING TO</small>
-            {place?.label ?? "Set location"}
+            <small>DELIVERING IN</small>
+            {place.label}
           </span>
-        </button>
+        </div>
         <div className="header-actions">
           <button className="search-icon mobile-search" onClick={() => navigate("/restaurants")} aria-label="Search restaurants">
             <Search size={19} />
@@ -43,6 +43,7 @@ export function Layout({ children, onOpenLocation }: { children: React.ReactNode
                     <Link to="/profile" role="menuitem">My profile</Link>
                     <Link to="/orders" role="menuitem">My orders</Link>
                     <Link to="/addresses" role="menuitem">My addresses</Link>
+                    <Link to="/profile#notifications" role="menuitem">Notifications</Link>
                     <button
                       role="menuitem"
                       onClick={() => {
@@ -79,13 +80,13 @@ export function Layout({ children, onOpenLocation }: { children: React.ReactNode
           </div>
           <nav className="footer-links" aria-label="Footer">
             <Link to="/restaurants">Browse restaurants</Link>
-            <Link to="/orders">Track an order</Link>
+            <Link to="/orders">Order status</Link>
             <Link to="/profile">My profile</Link>
             <Link to="/addresses">Saved addresses</Link>
           </nav>
           <div className="footer-support">
             <strong>Need help?</strong>
-            <p>Reach out to the restaurant directly from your order page — or check the order status live on the tracking map.</p>
+            <p>Call the restaurant from your order page, or open the order to see its latest status.</p>
             <p className="footer-small">Orders are packed with ❤ by local kitchens in your neighbourhood.</p>
           </div>
         </div>

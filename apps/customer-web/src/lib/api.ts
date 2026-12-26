@@ -1,4 +1,4 @@
-export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:5000/api/v1";
+export const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "https://ramnagar-eats-api.onrender.com/api/v1" : "http://localhost:5000/api/v1");
 const TOKEN_KEY = "customer-token";
 
 export class ApiError extends Error {
@@ -19,6 +19,13 @@ export function getToken() {
 export function setToken(token: string | null) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Register a callback that clears local session state after a 401 response. */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
 }
 
 interface RequestOptions {
@@ -51,6 +58,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     /* empty body */
   }
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      unauthorizedHandler?.();
+    }
     throw new ApiError(data?.message ?? "Something went wrong", response.status, data?.code);
   }
   return data as T;
@@ -61,7 +71,7 @@ export const api = {
   post: <T>(path: string, body?: unknown, token?: string | null) => request<T>(path, { method: "POST", body, token }),
   put: <T>(path: string, body?: unknown, token?: string | null) => request<T>(path, { method: "PUT", body, token }),
   patch: <T>(path: string, body?: unknown, token?: string | null) => request<T>(path, { method: "PATCH", body, token }),
-  delete: <T>(path: string, token?: string | null) => request<T>(path, { method: "DELETE", token }),
+  delete: <T>(path: string, body?: unknown, token?: string | null) => request<T>(path, { method: "DELETE", body, token }),
   /** Multipart upload — body is a FormData object, sent without a JSON content-type. */
   upload: async <T>(path: string, form: FormData, token?: string | null): Promise<T> => {
     const headers: Record<string, string> = {};

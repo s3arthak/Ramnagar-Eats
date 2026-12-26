@@ -1,72 +1,109 @@
 import { Router } from "express";
 import { z } from "zod";
 import { authenticate, type AuthRequest } from "../../middleware/auth.js";
-import { PushSubscription } from "../../models/PushSubscription.js";
-import { getVapidPublicKey, isPushEnabled } from "../../services/push.js";
-import { asyncHandler, badRequest, ok } from "../../utils/errors.js";
+import { PushToken } from "../../models/PushToken.js";
+import { User } from "../../models/User.js";
+import { isPushEnabled } from "../../services/push.js";
+import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
 
-/** Get the VAPID public key so the browser can subscribe. */
-router.get("/vapid-public-key", (_request, response) => {
-  return ok(response, {
-    publicKey: getVapidPublicKey(),
-    enabled: isPushEnabled(),
-  });
+const tokenBodySchema = z.object({
+  token: z.string().trim().min(20, "Invalid device token").max(4096),
+  platform: z.string().trim().max(40).optional().default("web"),
+  userAgent: z.string().trim().max(300).optional().default(""),
 });
 
-/** Subscribe to push notifications. */
+/** Public push configuration (no secrets; the VAPID key is a frontend build variable). */
+router.get("/config", (_request, response) => {
+  return ok(response, { provider: "fcm", enabled: isPushEnabled() });
+});
+
+/** Register or refresh the caller's own FCM token. */
 router.post(
-  "/subscribe",
+  "/tokens",
   authenticate,
   asyncHandler(async (request: AuthRequest, response) => {
-    const schema = z.object({
-      endpoint: z.string().url(),
-      p256dh: z.string().min(1),
-      auth: z.string().min(1),
-      userAgent: z.string().optional(),
-    });
-    const parsed = schema.safeParse(request.body);
-    if (!parsed.success) throw badRequest("Invalid subscription", "VALIDATION_ERROR");
+    const parsed = tokenBodySchema.safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
 
-    // Upsert: one record per endpoint.
-    await PushSubscription.findOneAndUpdate(
-      { endpoint: parsed.data.endpoint },
+    const token = await PushToken.findOneAndUpdate(
+      { token: parsed.data.token },
       {
         userId: request.user!.id,
-        endpoint: parsed.data.endpoint,
-        p256dh: parsed.data.p256dh,
-        auth: parsed.data.auth,
+        token: parsed.data.token,
+        platform: parsed.data.platform || "web",
         userAgent: parsed.data.userAgent ?? "",
+        lastSeenAt: new Date(),
       },
-      { upsert: true, runValidators: true },
+      { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true },
     );
 
-    return ok(response, { message: "Subscribed to push notifications" });
+    if (!token) throw badRequest("Could not register device token", "TOKEN_REGISTRATION_FAILED");
+    return ok(response, { registered: true, tokenId: token._id.toString() });
   }),
 );
 
-/** Unsubscribe from push notifications. */
-router.post(
-  "/unsubscribe",
+/** Remove the caller's own FCM token (sign-out or notifications disabled). */
+router.delete(
+  "/tokens",
   authenticate,
   asyncHandler(async (request: AuthRequest, response) => {
-    const schema = z.object({ endpoint: z.string().url() });
-    const parsed = schema.safeParse(request.body);
-    if (!parsed.success) throw badRequest("endpoint is required", "VALIDATION_ERROR");
+    const parsed = z.object({ token: z.string().trim().min(20).max(4096) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest("Invalid device token", "VALIDATION_ERROR");
 
-    await PushSubscription.deleteOne({ endpoint: parsed.data.endpoint });
-    return ok(response, { message: "Unsubscribed" });
+    const result = await PushToken.deleteOne({ token: parsed.data.token, userId: request.user!.id });
+    return ok(response, { removed: result.deletedCount > 0 });
   }),
 );
 
-/** Check subscription status. */
+/** Current push state and preferences for the caller. */
 router.get(
   "/status",
   authenticate,
   asyncHandler(async (request: AuthRequest, response) => {
-    const count = await PushSubscription.countDocuments({ userId: request.user!.id });
-    return ok(response, { subscribed: count > 0, count, enabled: isPushEnabled() });
+    const [tokenCount, user] = await Promise.all([
+      PushToken.countDocuments({ userId: request.user!.id }),
+      User.findById(request.user!.id).select("notificationPrefs").lean(),
+    ]);
+    return ok(response, {
+      enabled: isPushEnabled(),
+      tokenCount,
+      registered: tokenCount > 0,
+      preferences: { promotions: Boolean(user?.notificationPrefs?.promotions) },
+    });
+  }),
+);
+
+/** Notification preferences for the signed-in customer (Plan 14). */
+router.get(
+  "/preferences",
+  authenticate,
+  asyncHandler(async (request: AuthRequest, response) => {
+    const user = await User.findById(request.user!.id).select("notificationPrefs").lean();
+    if (!user) throw notFound("User not found", "USER_NOT_FOUND");
+    return ok(response, { preferences: { promotions: Boolean(user.notificationPrefs?.promotions) } });
+  }),
+);
+
+router.patch(
+  "/preferences",
+  authenticate,
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ promotions: z.boolean() }).safeParse(request.body);
+    if (!parsed.success) throw badRequest("promotions must be true or false", "VALIDATION_ERROR");
+
+    const user = await User.findByIdAndUpdate(
+      request.user!.id,
+      { $set: { "notificationPrefs.promotions": parsed.data.promotions } },
+      { returnDocument: "after", runValidators: true },
+    ).select("notificationPrefs");
+    if (!user) throw notFound("User not found", "USER_NOT_FOUND");
+
+    return ok(response, {
+      preferences: { promotions: Boolean(user.notificationPrefs?.promotions) },
+      message: "Notification preferences updated",
+    });
   }),
 );
 

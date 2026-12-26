@@ -5,6 +5,14 @@ export type UserRole = "CUSTOMER" | "RESTAURANT" | "ADMIN" | "RIDER";
 export type RiderStatus = "OFFLINE" | "ONLINE" | "BUSY" | "SUSPENDED";
 export type RiderApproval = "PENDING" | "APPROVED" | "REJECTED";
 
+const notificationPrefsSchema = new Schema(
+  {
+    // Promotional notifications are opt-in only (Plan 14).
+    promotions: { type: Boolean, default: false },
+  },
+  { _id: false },
+);
+
 const pointSchema = new Schema(
   {
     type: { type: String, enum: ["Point"], required: true },
@@ -20,6 +28,8 @@ const userSchema = new Schema(
     email: { type: String, trim: true, lowercase: true },
     emailVerified: { type: Boolean, default: false },
     googleId: { type: String, trim: true },
+    firebaseUid: { type: String, trim: true },
+    notificationPrefs: { type: notificationPrefsSchema, default: () => ({ promotions: false }) },
     avatar: String,
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ["CUSTOMER", "RESTAURANT", "ADMIN", "RIDER"], default: "CUSTOMER", required: true },
@@ -43,6 +53,7 @@ const userSchema = new Schema(
 userSchema.index({ phone: 1, role: 1 }, { unique: true, partialFilterExpression: { phone: { $type: "string" } } });
 userSchema.index({ email: 1, role: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } });
 userSchema.index({ googleId: 1, role: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: "string" } } });
+userSchema.index({ firebaseUid: 1, role: 1 }, { unique: true, partialFilterExpression: { firebaseUid: { $type: "string" } } });
 // Rider queries: online riders in a delivery area.
 userSchema.index({ role: 1, riderStatus: 1, riderApproval: 1 });
 userSchema.index({ riderLocation: "2dsphere" });

@@ -67,6 +67,7 @@ router.patch(
     }
     // Push notification to the customer (fire-and-forget).
     void sendPushToUser(order.customerId.toString(), {
+      type: "ORDER_UPDATE",
       title: `Order ${order.orderNumber}`,
       body: `Your order is now: ${order.status.toLowerCase().replace(/_/g, " ")}`,
       url: `/orders/${order.id}`,

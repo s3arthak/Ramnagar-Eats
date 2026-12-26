@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { LogOut, MapPin, Package } from "lucide-react";
-import { PushBell } from "../components/ui/PushBell";
+import { NotificationSettings } from "../components/NotificationSettings";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { ImageUploader } from "../components/ui/ImageUploader";
@@ -83,6 +83,8 @@ export function ProfilePage() {
         )}
       </section>
 
+      <NotificationSettings />
+
       <div className="profile-links">
         <Link to="/orders">
           <Package size={18} /> My orders
@@ -90,7 +92,6 @@ export function ProfilePage() {
         <Link to="/addresses">
           <MapPin size={18} /> My addresses
         </Link>
-        <PushBell className="profile-push-bell" />
         <button
           onClick={() => {
             void logout().then(() => navigate("/"));

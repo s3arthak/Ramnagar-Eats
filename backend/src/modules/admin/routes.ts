@@ -1,5 +1,7 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { z } from "zod";
+import { config } from "../../config.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Banner } from "../../models/Banner.js";
 import { Coupon } from "../../models/Coupon.js";
@@ -7,8 +9,10 @@ import { Order, ORDER_STATUSES } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
 import { getServiceArea, updateServiceArea } from "../../services/service-area.js";
+import { isPushEnabled, recordAdminNotificationAudit, sendPushToCustomers, sendPushToUser } from "../../services/push.js";
+import { NOTIFICATION_TYPES, normalizeNotificationUrl } from "../../utils/notification.js";
 import { orderDto } from "../../utils/order-dto.js";
-import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
+import { ApiError, asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
 
@@ -318,6 +322,71 @@ router.get(
         customers,
         revenue: revenue[0]?.total ?? 0,
       },
+    });
+  }),
+);
+
+/* ===== Admin notification send (Plan 13) ===== */
+
+const notificationSendLimiter = rateLimit({
+  windowMs: 10 * 60_000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skip: () => config.env === "test",
+  message: { success: false, message: "Too many notification sends, please wait", code: "RATE_LIMITED" },
+});
+
+const notificationSendSchema = z.object({
+  title: z.string().trim().min(2, "Title must be at least 2 characters").max(80, "Title is too long"),
+  body: z.string().trim().min(1, "Body is required").max(200, "Body is too long"),
+  type: z.enum([...NOTIFICATION_TYPES] as [string, ...string[]]).default("ANNOUNCEMENT"),
+  url: z.string().trim().max(200).optional(),
+  tag: z.string().trim().max(120).optional(),
+  test: z.boolean().optional().default(false),
+});
+
+router.post(
+  "/notifications/send",
+  notificationSendLimiter,
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = notificationSendSchema.safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+
+    const type = parsed.data.type as (typeof NOTIFICATION_TYPES)[number];
+    const defaultUrl = type === "PROMOTION" ? "/restaurants" : "/";
+    const url = parsed.data.url ? normalizeNotificationUrl(parsed.data.url) : defaultUrl;
+    if (!url) throw badRequest("Destination must be an allowed internal route", "INVALID_NOTIFICATION_URL");
+
+    if (!isPushEnabled()) {
+      throw new ApiError(503, "Push notifications are not configured on this server", "PUSH_NOT_CONFIGURED");
+    }
+
+    const payload = {
+      type,
+      title: parsed.data.title,
+      body: parsed.data.body,
+      url,
+      tag: parsed.data.tag,
+    };
+
+    const result = parsed.data.test
+      ? await sendPushToUser(request.user!.id, payload, { ignorePreferences: true })
+      : await sendPushToCustomers(payload);
+
+    await recordAdminNotificationAudit({
+      sentBy: request.user!.id,
+      type,
+      title: parsed.data.title,
+      body: parsed.data.body,
+      url,
+      test: parsed.data.test,
+      result,
+    });
+
+    return ok(response, {
+      message: parsed.data.test ? "Test notification sent" : "Notification sent",
+      result,
     });
   }),
 );

@@ -15,7 +15,6 @@ import { restaurantAvailability } from "../../utils/availability.js";
 import { validateCoupon } from "../../services/coupon.js";
 import { paymentService } from "../../services/payment.js";
 import { assertTransition, CUSTOMER_CANCELABLE, RESTAURANT_TRANSITIONS } from "../../services/order-status.js";
-import { getRoute, type RouteResult } from "../../services/routing.js";
 import { emitOrder, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
 import { serviceability } from "../../utils/geo.js";
@@ -173,6 +172,7 @@ router.post(
     // Push notification to the restaurant owner (fire-and-forget).
     if (restaurant.ownerId) {
       void sendPushToUser(restaurant.ownerId.toString(), {
+        type: "ORDER_UPDATE",
         title: "New order!",
         body: `${orderNumber} — ${orderItems.length} item(s) · ${config.currency}${total}`,
         url: "/orders",
@@ -248,60 +248,22 @@ router.get(
   asyncHandler(async (request: AuthRequest, response) => {
     const order = await Order.findById(request.params.orderId);
     if (!order || !(await canReadOrder(request, order))) throw notFound("Order not found", "ORDER_NOT_FOUND");
-    // The customer sees their own feedback (if any) so the tracking page can
+    // The customer sees their own feedback (if any) so the order page can
     // show "You rated this order" instead of the form.
     const feedback =
       request.user!.role === "CUSTOMER" ? await Feedback.findOne({ orderId: order._id }).lean() : null;
-    // Include rider info so the customer can see who's delivering
+    // Include rider and restaurant contact info so the order page keeps a
+    // simple support path without live tracking.
     let riderInfo: { name?: string; phone?: string } | null = null;
     if (order.riderId) {
       const rider = await User.findById(order.riderId).select("name phone");
       if (rider) riderInfo = { name: rider.name, phone: rider.phone ?? undefined };
     }
-    return ok(response, { order: orderDto(order, riderInfo), feedback: feedback ? { id: feedback._id.toString(), rating: feedback.rating, comment: feedback.comment } : null });
-  }),
-);
-
-router.get(
-  "/:orderId/route",
-  authenticate,
-  asyncHandler(async (request: AuthRequest, response) => {
-    const order = await Order.findById(request.params.orderId);
-    if (!order || !(await canReadOrder(request, order))) throw notFound("Order not found", "ORDER_NOT_FOUND");
-
-    const restaurant = await Restaurant.findById(order.restaurantId).select("name location deliveryTimeMax phone");
-    const to =
-      order.deliveryAddress?.latitude != null && order.deliveryAddress?.longitude != null
-        ? { lat: order.deliveryAddress.latitude, lng: order.deliveryAddress.longitude }
-        : null;
-    const from = restaurant?.location?.coordinates?.length === 2 ? { lat: restaurant.location.coordinates[1], lng: restaurant.location.coordinates[0] } : null;
-
-    // Route is immutable for an order — compute once and cache it on the order document.
-    let route: RouteResult | null = (order.route as RouteResult | null) ?? null;
-    if (!route && from && to) {
-      route = await getRoute(from, to);
-      order.set("route", route);
-      await order.save().catch(() => undefined); // best-effort cache; never fail the request
-    }
-
-    // Dynamic ETA: prep time (restaurant target) + route travel time, from placement.
-    const prepMinutes = restaurant?.deliveryTimeMax ?? 30;
-    const etaAt = route
-      ? new Date(order.createdAt.getTime() + prepMinutes * 60_000 + route.durationSeconds * 1000)
-      : (order.estimatedDeliveryAt ?? null);
-    const etaMinutes = etaAt ? Math.max(1, Math.ceil((etaAt.getTime() - Date.now()) / 60_000)) : null;
-
+    const restaurant = await Restaurant.findById(order.restaurantId).select("phone");
     return ok(response, {
-      restaurant: restaurant && from ? { id: restaurant.id.toString(), name: restaurant.name, phone: restaurant.phone ?? "", location: from } : null,
-      delivery: { address: order.deliveryAddress, location: to },
-      route,
-      eta: etaAt
-        ? {
-            at: etaAt,
-            minutes: etaMinutes,
-            distanceKm: route ? Math.round((route.distanceMeters / 1000) * 10) / 10 : null,
-          }
-        : null,
+      order: orderDto(order, riderInfo),
+      restaurantPhone: restaurant?.phone ?? "",
+      feedback: feedback ? { id: feedback._id.toString(), rating: feedback.rating, comment: feedback.comment } : null,
     });
   }),
 );

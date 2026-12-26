@@ -1,52 +1,29 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { api } from "../lib/api";
+import { createContext, useContext, type ReactNode } from "react";
+import { useConfig } from "../lib/config";
 import type { Place } from "../lib/types";
 
-export interface Serviceability {
-  serviceable: boolean;
-  distanceKm: number;
-  radiusKm: number;
-  message: string;
-}
-
 interface LocationState {
-  place: Place | null;
-  setPlace: (place: Place) => void;
-  clearPlace: () => void;
-  checkServiceability: (lat: number, lng: number) => Promise<Serviceability>;
+  place: Place;
 }
 
-const STORAGE_KEY = "customer-place";
 const LocationContext = createContext<LocationState | null>(null);
 
-function loadPlace(): Place | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Place) : null;
-  } catch {
-    return null;
-  }
+/** Short area label from the admin-configured address, e.g. "Ramnagar, Jammu". */
+function areaLabel(address: string): string {
+  const parts = address.split(",").map((part) => part.trim()).filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join(", ") : parts[0] || "Ramnagar, Jammu";
 }
 
 export function LocationProvider({ children }: { children: ReactNode }) {
-  const [place, setPlaceState] = useState<Place | null>(loadPlace);
-
-  const setPlace = (value: Place) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    setPlaceState(value);
+  const config = useConfig();
+  const place: Place = {
+    lat: config.serviceCenter.lat,
+    lng: config.serviceCenter.lng,
+    label: areaLabel(config.serviceArea.address),
+    pincode: config.serviceArea.pincode || "182122",
   };
 
-  const clearPlace = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setPlaceState(null);
-  };
-
-  const checkServiceability = async (lat: number, lng: number) => {
-    const data = await api.get<Serviceability>(`/locations/serviceability?lat=${lat}&lng=${lng}`);
-    return data;
-  };
-
-  return <LocationContext.Provider value={{ place, setPlace, clearPlace, checkServiceability }}>{children}</LocationContext.Provider>;
+  return <LocationContext.Provider value={{ place }}>{children}</LocationContext.Provider>;
 }
 
 export function useLocation(): LocationState {

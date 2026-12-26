@@ -1,12 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Bike, Check, ChefHat, MapPin, Navigation, Package, Phone, ShoppingCart, Star, User, Wallet } from "lucide-react";
-// Map (via the map chunk) is pulled in only once an order has a route to draw.
-const RouteMap = lazy(() => import("../components/RouteMap"));
 import { api } from "../lib/api";
 import { formatDateTime, inr, timeAgo } from "../lib/format";
 import { isActive, isCancelable, STATUS_LABELS, statusTone, TIMELINE } from "../lib/order";
-import type { Order, OrderRoute } from "../lib/types";
+import type { Order } from "../lib/types";
 import { getSocket } from "../lib/socket";
 import { PriceBreakdown } from "../components/cart";
 import { ErrorState } from "../components/ui/StateViews";
@@ -55,9 +53,7 @@ export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [feedback, setFeedback] = useState<{ rating: number; comment: string } | null>(null);
-  const [routeInfo, setRouteInfo] = useState<OrderRoute | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [riderLocation, setRiderLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [restaurantPhone, setRestaurantPhone] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -68,17 +64,11 @@ export function OrderDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api.get<{ order: Order; feedback?: { rating: number; comment: string } | null }>(`/orders/${id}`);
+      const data = await api.get<{ order: Order; feedback?: { rating: number; comment: string } | null; restaurantPhone?: string }>(`/orders/${id}`);
       setOrder(data.order);
       setFeedback(data.feedback ?? null);
+      setRestaurantPhone(data.restaurantPhone ?? "");
       setError("");
-      // Route + dynamic ETA — the server caches the route, so this stays cheap on polling.
-      setRouteLoading(true);
-      api
-        .get<OrderRoute>(`/orders/${id}/route`)
-        .then(setRouteInfo)
-        .catch(() => setRouteInfo(null))
-        .finally(() => setRouteLoading(false));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load this order");
     } finally {
@@ -100,21 +90,17 @@ export function OrderDetailPage() {
     };
     const socket = getSocket();
     socket.on("order:updated", handleUpdate);
-    socket.on("rider:location", (payload: { latitude: number; longitude: number }) => {
-      setRiderLocation({ lat: payload.latitude, lng: payload.longitude });
-    });
     const timer = setInterval(() => {
       if (!isActive(order?.status ?? "PLACED")) return;
       void load();
     }, 8000);
     return () => {
       socket.off("order:updated", handleUpdate);
-      socket.off("rider:location");
       clearInterval(timer);
     };
   }, [load, order?.status, id]);
 
-  const etaAt = routeInfo?.eta?.at ?? order?.estimatedDeliveryAt ?? null;
+  const etaAt = order?.estimatedDeliveryAt ?? null;
   const etaMinutes = useMinutesUntil(etaAt);
   const etaMessage =
     order && etaAt && isActive(order.status)
@@ -247,41 +233,11 @@ export function OrderDetailPage() {
             <p style={{ margin: 0, fontSize: 13, color: "#666" }}>Share this code with the rider to confirm delivery</p>
           </div>
         )}
-      </section>
-
-      <section className="tracking-map-card">
-        <div className="tracking-map-head">
-          <h2>Delivery route</h2>
-          {etaMessage && (
-            <span className="route-eta-badge" role="status">
-              🛵 {etaMessage}
-            </span>
-          )}
-        </div>
-        {routeLoading && !routeInfo ? (
-          <Spinner label="Loading route…" />
-        ) : routeInfo?.route && routeInfo.restaurant && routeInfo.delivery.location ? (
-          <>
-            <div className="tracking-map">
-              <Suspense fallback={<div style={{ padding: 24, color: "var(--muted)", fontSize: 14 }}>Loading map…</div>}>
-                <RouteMap routeInfo={routeInfo} riderLocation={riderLocation} />
-              </Suspense>
-            </div>
-            <div className="route-facts">
-              <span>🍴 {routeInfo.restaurant.name}</span>
-              {routeInfo.eta?.distanceKm != null && <span>📏 {routeInfo.eta.distanceKm} km away</span>}
-              {etaAt && <span>🕐 Arriving by {formatDateTime(etaAt)}</span>}
-              <span>🏠 {order.deliveryAddress.formattedAddress}</span>
-            </div>
-          </>
-        ) : (
-          <p className="notice notice--muted">Route preview unavailable for this order.</p>
-        )}
-        {(routeInfo?.restaurant?.phone || order.deliveryAddress.formattedAddress) && (
+        {(restaurantPhone || order.deliveryAddress.formattedAddress) && (
           <div className="order-help-row">
-            {routeInfo?.restaurant?.phone && (
-              <a className="filter order-help-btn" href={`tel:${routeInfo.restaurant.phone}`}>
-                <Phone size={15} /> Call {routeInfo.restaurant.name}
+            {restaurantPhone && (
+              <a className="filter order-help-btn" href={`tel:${restaurantPhone}`}>
+                <Phone size={15} /> Call {order.restaurantName}
               </a>
             )}
             <a
@@ -292,7 +248,7 @@ export function OrderDetailPage() {
             >
               <Navigation size={15} /> Get directions
             </a>
-            <span className="order-help-hint">Need help? Call the restaurant or navigate to your delivery address.</span>
+            <span className="order-help-hint">Need help with this order? Call the restaurant.</span>
           </div>
         )}
       </section>

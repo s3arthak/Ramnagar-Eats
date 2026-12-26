@@ -16,7 +16,7 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
 
 export const TIMELINE: OrderStatus[] = ["PLACED", "CONFIRMED", "PREPARING", "READY", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"];
 
-/** Short labels used on the live tracker header / success screens. */
+/** Short labels used on the order-status header and success screens. */
 export const STATUS_SHORT: Record<OrderStatus, string> = {
   PLACED: "Order placed",
   CONFIRMED: "Confirmed",

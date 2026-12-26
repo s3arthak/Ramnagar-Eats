@@ -13,7 +13,7 @@ interface HomeData {
   restaurants: Restaurant[];
 }
 
-export function HomePage({ onOpenLocation }: { onOpenLocation: () => void }) {
+export function HomePage() {
   const { place } = useLocation();
   const navigate = useNavigate();
   const [categories, setCategories] = useState<CuisineCategory[]>([]);
@@ -38,9 +38,7 @@ export function HomePage({ onOpenLocation }: { onOpenLocation: () => void }) {
             console.warn("Banners unavailable:", caught);
             return { banners: [] as PromoBanner[] };
           }),
-        place
-          ? api.get<HomeData>(`/restaurants?lat=${place.lat}&lng=${place.lng}&limit=24`)
-          : Promise.resolve({ restaurants: [] as Restaurant[] }),
+        api.get<HomeData>(`/restaurants?lat=${place.lat}&lng=${place.lng}&limit=24`),
       ]);
       setCategories(categoryData.categories);
       setBanners(bannerData.banners);
@@ -73,20 +71,20 @@ export function HomePage({ onOpenLocation }: { onOpenLocation: () => void }) {
         <div className="hero-bg-orb hero-orb-3" aria-hidden="true"></div>
         <div className="home-hero-inner">
           <div className="home-hero-top">
-            <button className="home-loc" onClick={onOpenLocation}>
+            <div className="home-loc">
               <span className="home-loc-label">
                 <MapPin size={20} />
-                <span className="home-loc-text">{place ? place.label : "Set your location"}</span>
+                <span className="home-loc-text">{place.label}</span>
               </span>
-              {place?.pincode && <small className="home-loc-pincode">{place.pincode}</small>}
-            </button>
+              {place.pincode && <small className="home-loc-pincode">{place.pincode}</small>}
+            </div>
           </div>
           <h1 className="home-hero-title">
             <span className="home-hero-title-line">What's cooking</span>
             <span className="home-hero-title-line home-hero-title-highlight">today?</span>
           </h1>
           <p className="home-hero-subtitle">
-            Explore {place ? `restaurants near ${place.label}` : 'nearby restaurants'} — fresh, delicious food delivered to your door.
+            Explore restaurants delivering to {place.label} — fresh, delicious food brought to your door.
           </p>
           <form className="home-search" onSubmit={submitSearch} role="search">
             <div className="search-wrap">
@@ -110,10 +108,10 @@ export function HomePage({ onOpenLocation }: { onOpenLocation: () => void }) {
             </button>
           </form>
           <div className="home-chips-enhanced">
-            <button onClick={onOpenLocation} className="chip-btn chip-location">
+            <span className="chip-btn chip-location">
               <MapPin size={14} />
-              <span>{place ? "Change location" : "Set location"}</span>
-            </button>
+              <span>Delivering in {place.label}</span>
+            </span>
             <Link to="/restaurants?veg=true" className="chip-btn chip-veg">
               <Leaf size={14} />
               <span>Pure Veg</span>
@@ -165,45 +163,27 @@ export function HomePage({ onOpenLocation }: { onOpenLocation: () => void }) {
         )}
 
         {/* ===== Restaurants near you ===== */}
-        {place ? (
-          loading ? (
-            <SkeletonGrid count={6} />
-          ) : error ? (
-            <ErrorState message={error} onRetry={() => void load()} />
-          ) : restaurants.length === 0 ? (
-            <EmptyState
-              icon={<MapPin size={30} />}
-              title="New local restaurants are joining soon"
-              copy="We only show restaurants we can deliver to from your exact location."
-              action={
-                <button className="filter" onClick={onOpenLocation}>
-                  Change location
-                </button>
-              }
-            />
-          ) : (
-            <>
-              <RailSection title="Top picks near you" icon={<Star size={14} />} restaurants={restaurants.slice(0, 10)} />
-              <RailSection title="Top rated" icon={<Star size={14} />} restaurants={topRated} />
-              <RailSection title="Fastest delivery" icon={<Zap size={14} />} restaurants={fast} />
-              <div className="section-head">
-                <Link className="see-all" to="/restaurants">
-                  Browse all restaurants →
-                </Link>
-              </div>
-            </>
-          )
-        ) : (
+        {loading ? (
+          <SkeletonGrid count={6} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => void load()} />
+        ) : restaurants.length === 0 ? (
           <EmptyState
             icon={<MapPin size={30} />}
-            title="Choose your location to see nearby food"
-            copy="We only show restaurants that can deliver to your exact location."
-            action={
-              <button className="filter" onClick={onOpenLocation}>
-                Set delivery location
-              </button>
-            }
+            title="New local restaurants are joining soon"
+            copy={`We only show restaurants that deliver within our ${place.label} service area.`}
           />
+        ) : (
+          <>
+            <RailSection title="Top picks near you" icon={<Star size={14} />} restaurants={restaurants.slice(0, 10)} />
+            <RailSection title="Top rated" icon={<Star size={14} />} restaurants={topRated} />
+            <RailSection title="Fastest delivery" icon={<Zap size={14} />} restaurants={fast} />
+            <div className="section-head">
+              <Link className="see-all" to="/restaurants">
+                Browse all restaurants →
+              </Link>
+            </div>
+          </>
         )}
       </div>
     </>

@@ -5,7 +5,9 @@ import { z } from "zod";
 import { isProduction } from "../../config.js";
 import { signAccessToken } from "../../middleware/auth.js";
 import { User, type UserRole } from "../../models/User.js";
+import { resolveCustomerIdentity } from "../../services/customer-identity.js";
 import { emailService } from "../../services/email.js";
+import { verifyFirebaseIdToken } from "../../services/firebase.js";
 import { devCodeStore, otpErrors, sendOtpEmail, verifyOtp } from "../../services/otp.js";
 import { ApiError, badRequest, conflict, notFound, ok } from "../../utils/errors.js";
 import { hashPassword } from "../../utils/password.js";
@@ -51,6 +53,7 @@ const publicUser = (user: any) => ({
   phone: user.phone ?? undefined,
   email: user.email ?? undefined,
   role: user.role,
+  avatar: user.avatar ?? undefined,
   vehicleType: user.vehicleType ?? undefined,
   vehicleNumber: user.vehicleNumber ?? undefined,
   deliveryArea: user.deliveryArea ?? undefined,
@@ -176,6 +179,33 @@ router.post(
       }
       void emailService.sendWelcome(email, user.name).catch(() => undefined);
       return ok(response, { token: signAccessToken(user.id, user.role), user: publicUser(user), message: "Account created" }, 201);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+// ---------------- Firebase Phone Auth ----------------
+
+const firebaseSignInSchema = z.object({
+  /** Firebase ID token from a completed phone verification. Never accepts uid/phone/role. */
+  idToken: z.string().min(20),
+});
+
+router.post(
+  "/firebase",
+  async (request, response, next) => {
+    try {
+      const parsed = firebaseSignInSchema.safeParse(request.body);
+      if (!parsed.success) throw badRequest("A valid sign-in token is required", "VALIDATION_ERROR");
+      const identity = await verifyFirebaseIdToken(parsed.data.idToken);
+      const { user, isNew } = await resolveCustomerIdentity(identity);
+      return ok(response, {
+        token: signAccessToken(user.id, user.role),
+        user: publicUser(user),
+        isNew,
+        message: isNew ? "Account created" : "Signed in",
+      });
     } catch (error) {
       next(error);
     }

@@ -1,23 +1,54 @@
 /**
- * Web Push subscription manager.
+ * FCM push notification manager (Plans 12–15).
  *
- * - Registers the service worker
- * - Requests notification permission
- * - Subscribes to push via the VAPID public key
- * - Sends the subscription to the backend
+ * - Never requests browser permission unless called from a user action.
+ * - Uses the existing single service worker registration.
+ * - Stores the FCM token only against the signed-in user.
+ * - Validates every notification destination against the internal allowlist.
  */
 
+import { deleteToken, getToken, onMessage } from "firebase/messaging";
 import { api } from "./api";
+import {
+  firebaseVapidKey,
+  getFirebaseAuth,
+  getFirebaseMessaging,
+  isFirebaseConfigured,
+  isFirebaseMessagingSupported,
+} from "./firebase";
+import { safeNotificationUrl } from "./notification-url";
+
+const TOKEN_KEY = "fcm-device-token";
+
+export type PushPermission = NotificationPermission | "unsupported";
+
+export interface PushSupport {
+  supported: boolean;
+  reason: string;
+  permission: PushPermission;
+}
+
+export interface PushStatus {
+  enabled: boolean;
+  tokenCount: number;
+  registered: boolean;
+  preferences: { promotions: boolean };
+}
 
 let swRegistration: ServiceWorkerRegistration | null = null;
 
-/** Register the service worker and return the registration. */
+/** Register (production) or reuse the single service worker. */
 export async function getSWRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   if (swRegistration) return swRegistration;
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
-
   try {
-    swRegistration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    if (!import.meta.env.PROD) {
+      swRegistration = (await navigator.serviceWorker.getRegistration("/")) ?? null;
+      return swRegistration;
+    }
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    swRegistration =
+      (await navigator.serviceWorker.ready.catch(async () => (await navigator.serviceWorker.getRegistration("/")) ?? null)) ?? null;
     return swRegistration;
   } catch (error) {
     console.warn("[push] Service worker registration failed:", error);
@@ -25,95 +56,198 @@ export async function getSWRegistration(): Promise<ServiceWorkerRegistration | n
   }
 }
 
-/** Check if push notifications are supported and enabled on the server. */
-export async function isPushSupported(): Promise<boolean> {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+function currentPermission(): PushPermission {
+  if (typeof Notification === "undefined") return "unsupported";
+  return Notification.permission;
+}
+
+/** Check browser, config, service worker, and server support without prompting. */
+export async function getPushSupport(): Promise<PushSupport> {
+  const permission = currentPermission();
+  if (!isFirebaseConfigured || !firebaseVapidKey) {
+    return { supported: false, reason: "Notifications are not set up on this site yet.", permission };
+  }
+  if (permission === "unsupported" || !(await isFirebaseMessagingSupported())) {
+    return { supported: false, reason: "This browser does not support push notifications.", permission };
+  }
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return { supported: false, reason: "This browser does not support push notifications.", permission };
+  }
   try {
-    const data = await api.get<{ publicKey: string; enabled: boolean }>("/push/vapid-public-key");
-    return data.enabled && Boolean(data.publicKey);
+    const config = await api.get<{ provider: string; enabled: boolean }>("/push/config");
+    if (!config.enabled) {
+      return { supported: false, reason: "Notifications are not available right now.", permission };
+    }
+  } catch {
+    return { supported: false, reason: "Could not check notification availability.", permission };
+  }
+  const registration = await getSWRegistration();
+  if (!registration) {
+    return { supported: false, reason: "Open the installed app over HTTPS to enable notifications.", permission };
+  }
+  return { supported: true, reason: "", permission };
+}
+
+export async function getPushStatus(): Promise<PushStatus | null> {
+  try {
+    return await api.get<PushStatus>("/push/status");
+  } catch {
+    return null;
+  }
+}
+
+export async function updateNotificationPreferences(promotions: boolean): Promise<{ promotions: boolean }> {
+  const data = await api.patch<{ preferences: { promotions: boolean } }>("/push/preferences", { promotions });
+  return data.preferences;
+}
+
+async function registerToken(token: string) {
+  await api.post("/push/tokens", {
+    token,
+    platform: "web",
+    userAgent: navigator.userAgent.slice(0, 300),
+  });
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+/** Ask permission and register this device after a user taps Enable. */
+export async function enablePushNotifications(): Promise<{ ok: boolean; reason?: string }> {
+  const support = await getPushSupport();
+  if (!support.supported) return { ok: false, reason: support.reason };
+
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    return {
+      ok: false,
+      reason:
+        permission === "denied"
+          ? "Notifications are blocked by your browser. To turn them on, open your browser site settings for this site."
+          : "Notification permission was not granted.",
+    };
+  }
+
+  const registration = await getSWRegistration();
+  const messaging = await getFirebaseMessaging();
+  if (!registration || !messaging) {
+    return { ok: false, reason: "Could not start push notifications in this browser." };
+  }
+
+  try {
+    const token = await getToken(messaging, {
+      vapidKey: firebaseVapidKey,
+      serviceWorkerRegistration: registration,
+    });
+    if (!token) return { ok: false, reason: "Could not create a device token. Try again." };
+    await registerToken(token);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : "Could not enable notifications." };
+  }
+}
+
+/** Refresh the FCM token without prompting when permission is already granted. */
+export async function syncPushToken(): Promise<boolean> {
+  if (currentPermission() !== "granted") return false;
+  if (!isFirebaseConfigured || !firebaseVapidKey) return false;
+  if (!getFirebaseAuth()?.currentUser) return false;
+
+  try {
+    const registration = await getSWRegistration();
+    const messaging = await getFirebaseMessaging();
+    if (!registration || !messaging) return false;
+    const token = await getToken(messaging, {
+      vapidKey: firebaseVapidKey,
+      serviceWorkerRegistration: registration,
+    });
+    if (!token) return false;
+    await registerToken(token);
+    return true;
   } catch {
     return false;
   }
 }
 
-/** Get the current notification permission state. */
-export function getPermissionState(): NotificationPermission {
-  if (!("Notification" in window)) return "denied";
-  return Notification.permission;
-}
-
-/** Subscribe to push notifications and register with the backend. */
-export async function subscribeToPush(): Promise<boolean> {
-  const reg = await getSWRegistration();
-  if (!reg) return false;
-
-  // Request permission.
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") return false;
-
-  // Get VAPID public key from the backend.
-  const { publicKey } = await api.get<{ publicKey: string }>("/push/vapid-public-key");
-  if (!publicKey) return false;
-
-  // Convert the VAPID key to the format PushManager expects.
-  const applicationServerKey = urlBase64ToUint8Array(publicKey);
-
-  // Subscribe.
-  const subscription = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: applicationServerKey.buffer as ArrayBuffer,
-  });
-
-  const sub = subscription.toJSON();
-  if (!sub.endpoint || !sub.keys) return false;
-
-  // Send to backend.
-  await api.post("/push/subscribe", {
-    endpoint: sub.endpoint,
-    p256dh: sub.keys.p256dh,
-    auth: sub.keys.auth,
-    userAgent: navigator.userAgent,
-  });
-
-  return true;
-}
-
-/** Unsubscribe from push notifications. */
-export async function unsubscribeFromPush(): Promise<boolean> {
-  const reg = await getSWRegistration();
-  if (!reg) return false;
-
-  const subscription = await reg.pushManager.getSubscription();
-  if (!subscription) return false;
-
-  const endpoint = subscription.endpoint;
-  await subscription.unsubscribe();
-
-  try {
-    await api.post("/push/unsubscribe", { endpoint });
-  } catch {
-    // Best-effort: even if the backend call fails, the local subscription is removed.
+async function removeTokenEverywhere() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) {
+    try {
+      await api.delete("/push/tokens", { token });
+    } catch {
+      // Sign-out/disable is best-effort; local cleanup still runs.
+    }
   }
-
-  return true;
-}
-
-/** Check if the user is currently subscribed. */
-export async function isSubscribed(): Promise<boolean> {
-  const reg = await getSWRegistration();
-  if (!reg) return false;
-  const subscription = await reg.pushManager.getSubscription();
-  return subscription !== null;
-}
-
-/** Helper: convert a VAPID public key from base64url to Uint8Array. */
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
+  const messaging = await getFirebaseMessaging();
+  if (messaging) {
+    await deleteToken(messaging).catch(() => undefined);
   }
-  return outputArray;
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+/** Disable notifications on this device from account settings. */
+export async function disablePushNotifications(): Promise<void> {
+  await removeTokenEverywhere();
+}
+
+/** Remove this device's token when the customer signs out. */
+export async function unregisterPushForSignOut(): Promise<void> {
+  await removeTokenEverywhere();
+}
+
+/** Get the current browser notification permission state. */
+export function getPermissionState(): PushPermission {
+  return currentPermission();
+}
+
+function payloadText(value: unknown, maxLength: number): string {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function notificationFromData(data: Record<string, unknown> | undefined) {
+  const raw = data ?? {};
+  const type = typeof raw.type === "string" && ["ORDER_UPDATE", "ANNOUNCEMENT", "PROMOTION"].includes(raw.type) ? raw.type : "ANNOUNCEMENT";
+  const title = payloadText(raw.title, 80) || "Ramnagar Eats";
+  const body = payloadText(raw.body, 200) || "Open the app for the latest update.";
+  const url = safeNotificationUrl(raw.url);
+  const tag = payloadText(raw.tag, 120) || `ramnagar-${type.toLowerCase()}`;
+  return { type, title, body, url, tag };
+}
+
+let foregroundListenerStarted = false;
+
+/** Show a foreground FCM message through the service worker with the same tag. */
+export function startForegroundPushListener(): void {
+  if (foregroundListenerStarted || !isFirebaseConfigured) return;
+  foregroundListenerStarted = true;
+
+  void getFirebaseMessaging().then((messaging) => {
+    if (!messaging) {
+      foregroundListenerStarted = false;
+      return;
+    }
+    onMessage(messaging, (payload) => {
+      // Background pushes are handled by sw.js. Only show here when the page is visible.
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const raw: Record<string, unknown> = { ...(payload.data ?? {}) };
+      if (payload.notification) {
+        raw.title = raw.title ?? payload.notification.title;
+        raw.body = raw.body ?? payload.notification.body;
+      }
+      const notice = notificationFromData(raw);
+      void getSWRegistration().then(async (registration) => {
+        const options: NotificationOptions = {
+          body: notice.body,
+          icon: "/icons/icon-192.png",
+          badge: "/icons/icon-192.png",
+          tag: notice.tag,
+          data: { url: notice.url, type: notice.type },
+        };
+        try {
+          if (registration) await registration.showNotification(notice.title, options);
+          else if (typeof Notification !== "undefined") new Notification(notice.title, options);
+        } catch {
+          // Notification display is best-effort; push delivery must not break the page.
+        }
+      });
+    });
+  });
 }

@@ -19,6 +19,8 @@ router.get(
         deliveryFeeFreeAbove: config.service.freeDeliveryAbove,
         serviceRadiusKm: area.radiusKm,
         serviceCenter: { lat: area.lat, lng: area.lng },
+        serviceArea: { address: area.address, pincode: area.pincode },
+        phoneCountryCode: config.phoneCountryCode,
       },
     });
   }),

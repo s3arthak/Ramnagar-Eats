@@ -7,7 +7,6 @@ import { Order, type OrderStatus } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { sendPushToUser } from "../../services/push.js";
 import { assertTransition, RIDER_TRANSITIONS } from "../../services/order-status.js";
-import { getRoute } from "../../services/routing.js";
 import { emitOrder, emitToUser, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
 import { haversineKm } from "../../utils/geo.js";
@@ -79,32 +78,6 @@ router.get(
       await user.save();
     }
     return ok(response, { user: riderPublicUser(user) });
-  }),
-);
-
-// ── Get nearby online riders (admin only) ─────────────────────────────────────
-
-router.get(
-  "/nearby",
-  authorize("ADMIN"),
-  asyncHandler(async (request: AuthRequest, response) => {
-    const lat = Number(request.query.lat);
-    const lng = Number(request.query.lng);
-    if (isNaN(lat) || isNaN(lng)) throw badRequest("lat and lng are required", "VALIDATION_ERROR");
-
-    const riders = await User.find({
-      role: "RIDER",
-      riderStatus: "ONLINE",
-      riderApproval: "APPROVED",
-      riderLocation: {
-        $near: {
-          $geometry: { type: "Point", coordinates: [lng, lat] },
-          $maxDistance: 15000, // 15km
-        },
-      },
-    }).select("name phone deliveryArea vehicleType riderLocation");
-
-    return ok(response, { riders });
   }),
 );
 
@@ -217,29 +190,12 @@ router.get(
       await user.save();
       return ok(response, { order: null });
     }
-    const restaurant = await Restaurant.findById(order.restaurantId).select("name location phone");
-    const restaurantLocation =
-      restaurant?.location?.coordinates?.length === 2
-        ? { lat: restaurant.location.coordinates[1], lng: restaurant.location.coordinates[0] }
-        : null;
-
-    // Get route from restaurant to delivery
-    let route = null;
-    if (restaurantLocation && order.deliveryAddress?.latitude != null && order.deliveryAddress?.longitude != null) {
-      const to = { lat: order.deliveryAddress.latitude, lng: order.deliveryAddress.longitude };
-      try {
-        route = await getRoute(restaurantLocation, to);
-      } catch {
-        // best-effort
-      }
-    }
+    const restaurant = await Restaurant.findById(order.restaurantId).select("phone");
 
     return ok(response, {
       order: {
         ...orderDto(order),
-        restaurantLocation,
         restaurantPhone: restaurant?.phone ?? "",
-        route,
       },
     });
   }),
@@ -291,6 +247,7 @@ router.post(
     const restaurant = await Restaurant.findById(order.restaurantId).select("ownerId");
     if (restaurant?.ownerId) {
       void sendPushToUser(restaurant.ownerId.toString(), {
+        type: "ORDER_UPDATE",
         title: "Rider accepted your order",
         body: `${order.orderNumber} — rider is on the way`,
         url: "/orders",
@@ -347,6 +304,7 @@ router.post(
     const restaurant = await Restaurant.findById(order.restaurantId).select("ownerId name");
     if (restaurant?.ownerId) {
       void sendPushToUser(restaurant.ownerId.toString(), {
+        type: "ORDER_UPDATE",
         title: "Rider is arriving",
         body: `Rider is at ${restaurant.name} for order ${order.orderNumber}`,
         url: "/orders",
@@ -376,6 +334,7 @@ router.post(
 
     // Notify customer
     void sendPushToUser(order.customerId.toString(), {
+      type: "ORDER_UPDATE",
       title: "Order picked up",
       body: `${order.orderNumber} is on its way to you!`,
       url: `/orders/${order.id}`,
@@ -409,6 +368,7 @@ router.post(
     }
 
     void sendPushToUser(order.customerId.toString(), {
+      type: "ORDER_UPDATE",
       title: "Rider is on the way",
       body: `${order.orderNumber} — your food is coming!`,
       url: `/orders/${order.id}`,
@@ -459,6 +419,7 @@ router.post(
     }
 
     void sendPushToUser(order.customerId.toString(), {
+      type: "ORDER_UPDATE",
       title: "Order delivered! 🎉",
       body: `${order.orderNumber} has been delivered. Enjoy your meal!`,
       url: `/orders/${order.id}`,
@@ -466,104 +427,6 @@ router.post(
     }).catch(() => undefined);
 
     return ok(response, { order: orderDto(order), message: "Delivery completed" });
-  }),
-);
-
-// ── Location update ───────────────────────────────────────────────────────────
-
-const locationSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  accuracy: z.number().min(0).optional(),
-  heading: z.number().min(0).max(360).optional(),
-  speed: z.number().min(0).optional(),
-});
-
-router.post(
-  "/location",
-  asyncHandler(async (request: AuthRequest, response) => {
-    const parsed = locationSchema.safeParse(request.body);
-    if (!parsed.success) throw badRequest("Invalid location data", "VALIDATION_ERROR");
-
-    const { latitude, longitude, accuracy, heading, speed } = parsed.data;
-    const user = await User.findById(request.user!.id);
-    if (!user) throw notFound("Account not found", "ACCOUNT_NOT_FOUND");
-
-    // Update rider location
-    user.riderLocation = { type: "Point", coordinates: [longitude, latitude] };
-    user.riderLocationUpdatedAt = new Date();
-    await user.save();
-
-    // Broadcast to customers with active orders assigned to this rider
-    if (user.currentOrderId) {
-      const order = await Order.findById(user.currentOrderId).select("customerId status");
-      if (order && ["RIDER_ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY"].includes(order.status)) {
-        try {
-          emitToUser(order.customerId.toString(), "rider:location", {
-            orderId: user.currentOrderId,
-            latitude,
-            longitude,
-            accuracy,
-            heading,
-            speed,
-            updatedAt: new Date().toISOString(),
-          });
-        } catch {
-          /* sockets not initialized */
-        }
-      }
-    }
-
-    return ok(response, { received: true });
-  }),
-);
-
-// ── Get rider route for active delivery ───────────────────────────────────────
-
-router.get(
-  "/delivery/route",
-  asyncHandler(async (request: AuthRequest, response) => {
-    const user = await User.findById(request.user!.id).select("currentOrderId riderLocation");
-    if (!user?.currentOrderId) {
-      return ok(response, { route: null });
-    }
-    const order = await Order.findById(user.currentOrderId).select("status deliveryAddress restaurantId");
-    if (!order) {
-      return ok(response, { route: null });
-    }
-
-    const restaurant = await Restaurant.findById(order.restaurantId).select("location name");
-    const restaurantLocation =
-      restaurant?.location?.coordinates?.length === 2
-        ? { lat: restaurant.location.coordinates[1], lng: restaurant.location.coordinates[0] }
-        : null;
-    const deliveryLocation =
-      order.deliveryAddress?.latitude != null && order.deliveryAddress?.longitude != null
-        ? { lat: order.deliveryAddress.latitude, lng: order.deliveryAddress.longitude }
-        : null;
-
-    if (!restaurantLocation || !deliveryLocation) {
-      return ok(response, { route: null });
-    }
-
-    // Route depends on status: before pickup → restaurant, after pickup → customer
-    const needsToRestaurant = ["RIDER_ASSIGNED", "RIDER_ACCEPTED"].includes(order.status);
-    const from = needsToRestaurant ? (user.riderLocation?.coordinates?.length === 2
-      ? { lat: user.riderLocation.coordinates[1], lng: user.riderLocation.coordinates[0] }
-      : restaurantLocation) : restaurantLocation;
-    const to = needsToRestaurant ? restaurantLocation : deliveryLocation;
-
-    const route = await getRoute(from, to);
-    const distanceKm = Math.round((route.distanceMeters / 1000) * 10) / 10;
-    const durationMinutes = Math.max(1, Math.ceil(route.durationSeconds / 60));
-
-    return ok(response, {
-      route,
-      destination: needsToRestaurant ? "restaurant" : "customer",
-      destinationName: needsToRestaurant ? restaurant?.name : order.deliveryAddress.formattedAddress,
-      distanceKm,
-      durationMinutes,
-    });
   }),
 );
 
