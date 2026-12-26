@@ -79,7 +79,7 @@ async function clickByText(page, selector, searchText) {
 
 const API = "http://localhost:5000/api/v1";
 const DEV_OTP = `${API}/auth/dev-otp`;
-const ADMIN_EMAIL = "ramnagareats@admin.com";
+const ADMIN_EMAIL = "ramnagareats6006@admin.com";
 
 /** Call the API the same way the apps do (JSON, bearer token). */
 async function api(path, { method = "GET", body, token } = {}) {
@@ -529,10 +529,14 @@ try {
   await customer.waitForURL(/\/oauth\/callback\?needsAccount=1/, { timeout: 15000 });
   await customer.waitForURL(/\/login\?needsAccount=1/, { timeout: 15000 });
   ok("unknown Google email opens the create-account flow", true);
-  ok("create-account shows NEW HERE + email field", (await customer.locator(".auth-eyebrow:has-text('NEW HERE')").count()) === 1 && (await customer.locator('input[autocomplete="email"]').count()) === 1);
-  await customer.fill('.auth-form-card input[autocomplete="email"]', googleEmail);
-  await sendOtpToCodeStep(customer, ".auth-form-card .auth-submit", '.auth-form-card input[placeholder="······"]');
-  const gCode = await fetch(`http://localhost:5000/api/v1/auth/dev-otp?email=${encodeURIComponent(googleEmail)}`).then((r) => r.json());
+  await waitFor(customer, '.auth-form-card input[placeholder="······"]', 10000, "code entry");
+  ok("create-account shows code entry", (await customer.locator('input[placeholder="······"]').count()) === 1);
+  // The code is sent automatically for the Google email; wait for it to be available.
+  let gCode = null;
+  for (let i = 0; i < 10 && !gCode?.code; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    gCode = await fetch(`http://localhost:5000/api/v1/auth/dev-otp?email=${encodeURIComponent(googleEmail)}`).then((r) => r.json()).catch(() => null);
+  }
   await customer.fill('.auth-form-card input[placeholder="······"]', gCode.code);
   await customer.click(".auth-form-card .auth-submit");
   await waitFor(customer, '.auth-form-card input[autocomplete="name"]', 10000, "registration details");
@@ -572,7 +576,7 @@ try {
   await waitFor(admin, ".login-form .oauth-option", 15000);
   await admin.locator(".login-form .oauth-option").first().click(); // Continue with Email
   await waitFor(admin, '.login-form input[type="email"]', 10000);
-  await admin.fill('.login-form input[type="email"]', "ramnagareats@admin.com");
+  await admin.fill('.login-form input[type="email"]', "ramnagareats6006@admin.com");
   await sendOtpToCodeStep(admin, ".login-form .submit", '.login-form input[placeholder="······"]');
   const adminCode = await fetch(`${DEV_OTP}?email=${encodeURIComponent(ADMIN_EMAIL)}`).then((r) => r.json());
   await admin.locator('.login-form input[placeholder="······"]').fill(adminCode.code);
