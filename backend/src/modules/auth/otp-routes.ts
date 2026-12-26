@@ -6,6 +6,7 @@ import { isProduction } from "../../config.js";
 import { signAccessToken } from "../../middleware/auth.js";
 import { User, type UserRole } from "../../models/User.js";
 import { resolveCustomerIdentity } from "../../services/customer-identity.js";
+import { triggerWelcomeForNewUser } from "../../services/welcome.js";
 import { verifyFirebaseIdToken } from "../../services/firebase.js";
 import { devCodeStore, otpErrors, sendOtpEmail, verifyOtp } from "../../services/otp.js";
 import { ApiError, badRequest, conflict, notFound, ok } from "../../utils/errors.js";
@@ -172,6 +173,7 @@ router.post(
           passwordHash: hashPassword(randomBytes(24).toString("hex")),
           role,
         });
+        void triggerWelcomeForNewUser(user as any).catch(() => undefined);
       } catch (createError: any) {
         // Handle the race condition where two concurrent registrations
         // both pass the findOne check but the second hits the unique index.
@@ -206,6 +208,7 @@ router.post(
       if (!parsed.success) throw badRequest("A valid sign-in token is required", "VALIDATION_ERROR");
       const identity = await verifyFirebaseIdToken(parsed.data.idToken);
       const { user, isNew } = await resolveCustomerIdentity(identity);
+      if (isNew) void triggerWelcomeForNewUser(user as any).catch(() => undefined);
       return ok(response, {
         token: signAccessToken(user.id, user.role),
         user: publicUser(user),
@@ -300,6 +303,7 @@ async function fetchGoogleProfile(accessToken: string): Promise<GoogleProfile> {
           passwordHash: hashPassword(randomBytes(24).toString("hex")),
           role,
         });
+        void triggerWelcomeForNewUser(user as any).catch(() => undefined);
       } catch (createError: any) {
         // Handle race condition or index conflict (11000 = duplicate key).
         // The same email may already exist under a different role (e.g. the

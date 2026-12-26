@@ -6,6 +6,7 @@ import { authenticate, type AuthRequest } from "../../middleware/auth.js";
 import { PushToken } from "../../models/PushToken.js";
 import { User } from "../../models/User.js";
 import { isPushEnabled } from "../../services/push.js";
+import { handleTokenRegistrationWelcome } from "../../services/welcome.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
@@ -53,6 +54,7 @@ router.post(
     );
 
     if (!token) throw badRequest("Could not register device token", "TOKEN_REGISTRATION_FAILED");
+    void handleTokenRegistrationWelcome(request.user!.id).catch(() => undefined);
     return ok(response, { registered: true, tokenId: token._id.toString() });
   }),
 );

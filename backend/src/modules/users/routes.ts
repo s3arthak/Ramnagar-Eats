@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Address } from "../../models/Address.js";
+import { UserNotification } from "../../models/UserNotification.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
@@ -60,6 +61,22 @@ router.delete("/addresses/:id", asyncHandler(async (request: AuthRequest, respon
   const address = await Address.findOneAndDelete({ _id: request.params.id, userId: request.user!.id });
   if (!address) throw notFound("Address not found", "ADDRESS_NOT_FOUND");
   return response.status(204).send();
+}));
+
+router.get("/notifications", asyncHandler(async (request: AuthRequest, response) => {
+  const notifications = await UserNotification.find({ userId: request.user!.id }).sort({ createdAt: -1 }).limit(50).lean();
+  return ok(response, {
+    notifications: notifications.map((n: any) => ({
+      id: n._id.toString(),
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      imageUrl: n.imageUrl,
+      deepLinkUrl: n.deepLinkUrl,
+      readAt: n.readAt,
+      createdAt: n.createdAt,
+    })),
+  });
 }));
 
 export default router;

@@ -45,6 +45,7 @@ const userSchema = new Schema(
     todayDeliveries: { type: Number, default: 0 },
     todayEarnings: { type: Number, default: 0 },
     lastActiveDate: { type: String },
+    welcomeNotificationSentAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
