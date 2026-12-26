@@ -43,7 +43,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     <Link to="/profile" role="menuitem">My profile</Link>
                     <Link to="/orders" role="menuitem">My orders</Link>
                     <Link to="/addresses" role="menuitem">My addresses</Link>
-                    <Link to="/profile#notifications" role="menuitem">Notifications</Link>
                     <button
                       role="menuitem"
                       onClick={() => {

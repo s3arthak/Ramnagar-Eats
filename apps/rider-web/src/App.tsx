@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "./context/AuthContext";
 import { Shell } from "./components/Shell";
 import { FoodSpinner } from "./components/FoodSpinner";
+import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
 import { NotificationPrompt } from "./components/NotificationPrompt";
 import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/500.css";
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="/history" element={<Shell><Suspense fallback={<Fallback />}><HistoryPage /></Suspense></Shell>} />
           </Routes>
           <NotificationPrompt />
+          <PwaUpdatePrompt />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

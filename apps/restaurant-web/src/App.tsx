@@ -14,6 +14,9 @@ import type { RestaurantProfile } from "./lib/types";
 import { Shell } from "./components/Shell";
 import { FoodSpinner } from "./components/FoodSpinner";
 import { NotificationPrompt } from "./components/NotificationPrompt";
+import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
+import { LandingPage } from "./pages/LandingPage";
+import { isStandaloneApp } from "./lib/install";
 
 // Code-split the pages so the initial bundle stays small on mobile connections.
 const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
@@ -101,14 +104,20 @@ function Root() {
 }
 
 export default function App() {
+  const showLanding = import.meta.env.PROD && !isStandaloneApp();
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ToastProvider>
-          <Root />
-          <NotificationPrompt />
-        </ToastProvider>
-      </AuthProvider>
+      {showLanding ? (
+        <LandingPage />
+      ) : (
+        <AuthProvider>
+          <ToastProvider>
+            <Root />
+            <NotificationPrompt />
+            <PwaUpdatePrompt />
+          </ToastProvider>
+        </AuthProvider>
+      )}
     </BrowserRouter>
   );
 }

@@ -64,8 +64,8 @@ export function LandingPage() {
         <div className="landing-orb landing-orb--two" aria-hidden="true" />
         <section className="landing-card">
           <img className="landing-logo" src="/logo-mark.svg" alt="Ramnagar Eats" width="72" height="72" />
-          <h1 id="landing-title">Ramnagar Eats is ready</h1>
-          <p>Open the installed app from your home screen or app list to start ordering.</p>
+          <h1 id="landing-title">App is ready</h1>
+          <p>Open it from your home screen to start ordering.</p>
         </section>
       </main>
     );
@@ -84,17 +84,17 @@ export function LandingPage() {
             <span>Ramnagar <b>Eats</b></span>
           </div>
           <h1 id="landing-title">
-            Home-style food,
-            <span> one tap away.</span>
+            Order food you love
+            <span> in minutes.</span>
           </h1>
           <p className="landing-subtitle">
-            Install the app to order from local kitchens in Ramnagar. Fast delivery, live order status, and offers made for your neighbourhood.
+            From local kitchens in Ramnagar. Fast delivery, live tracking, great offers.
           </p>
           <div className="landing-features">
-            <span><Clock size={15} /> Live order status</span>
+            <span><Clock size={15} /> Fast delivery</span>
             <span><Leaf size={15} /> Local kitchens</span>
-            <span><Bell size={15} /> Offers &amp; updates</span>
-            <span><Star size={15} /> Top rated nearby</span>
+            <span><Bell size={15} /> Offers</span>
+            <span><Star size={15} /> Top rated</span>
           </div>
           <div className="landing-actions">
             <button type="button" className="landing-install-btn" onClick={() => void install()} disabled={installing}>
@@ -105,7 +105,7 @@ export function LandingPage() {
             </button>
           </div>
           <p className="landing-note">
-            This website is only for installing the app. Ordering, payments, and order tracking happen inside the installed app.
+            Install to order. Ordering happens in the app.
           </p>
         </div>
 
@@ -118,12 +118,12 @@ export function LandingPage() {
                 <span>Ramnagar Eats</span>
               </div>
               <div className="landing-phone-card">
-                <strong>Ready in 25 min</strong>
-                <small>Hot food from kitchens near you</small>
+                <strong>Hot food near you</strong>
+                <small>Ready in 25 min</small>
               </div>
               <div className="landing-phone-card landing-phone-card--accent">
-                <strong>Live order status</strong>
-                <small>Track every step to your door</small>
+                <strong>Live tracking</strong>
+                <small>Track every step</small>
               </div>
               <div className="landing-phone-chip">
                 <Smartphone size={14} /> Add to Home Screen
