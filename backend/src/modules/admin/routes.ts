@@ -513,8 +513,10 @@ const adminHelpTicketDto = async (ticket: any) => {
 router.get(
   "/help-tickets",
   asyncHandler(async (request: AuthRequest, response) => {
-    const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]).optional() }).safeParse(request.query);
+    const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]).optional(), from: z.string().optional(), to: z.string().optional() }).safeParse(request.query);
     const filter: Record<string, unknown> = parsed.success && parsed.data.status ? { status: parsed.data.status } : {};
+    const range = parsed.success ? dateRangeFilter(parsed.data.from, parsed.data.to) : null;
+    if (range) filter.createdAt = range;
     const tickets = await HelpTicket.find(filter).sort({ createdAt: -1 }).limit(200);
     const dtos = await Promise.all(tickets.map((t) => adminHelpTicketDto(t)));
     return ok(response, { tickets: dtos });

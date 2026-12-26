@@ -199,12 +199,12 @@ export function AdminPage() {
 
   const loadHelp = useCallback(async () => {
     try {
-      const data = await api.get<{ tickets: AdminHelpTicket[] }>("/admin/help-tickets");
+      const data = await api.get<{ tickets: AdminHelpTicket[] }>(`/admin/help-tickets${dateQuery()}`);
       setHelpTickets(data.tickets);
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not load help tickets");
     }
-  }, []);
+  }, [dateQuery]);
 
   const loadBanners = useCallback(async () => {
     try {
