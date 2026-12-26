@@ -114,9 +114,29 @@ export function LandingPage() {
                 <img src="/logo.png?v=2" alt="" width="34" height="34" />
                 <span>Ramnagar Eats</span>
               </div>
+              <div className="landing-phone-search">Search restaurants or dishes</div>
               <div className="landing-phone-card">
-                <strong>Ramnagar Eats</strong>
-                <small>Order food at your doorstep</small>
+                <div className="landing-phone-card-row">
+                  <span className="landing-phone-thumb">🍕</span>
+                  <div>
+                    <strong>Pizza Hub</strong>
+                    <small>4.5 ★ · 25 min</small>
+                  </div>
+                  <button type="button">Add</button>
+                </div>
+              </div>
+              <div className="landing-phone-card">
+                <div className="landing-phone-card-row">
+                  <span className="landing-phone-thumb">🍛</span>
+                  <div>
+                    <strong>Biryani House</strong>
+                    <small>4.7 ★ · 30 min</small>
+                  </div>
+                  <button type="button">Add</button>
+                </div>
+              </div>
+              <div className="landing-phone-nav">
+                <span>🏠</span><span>🔍</span><span>🛒</span><span>📦</span>
               </div>
             </div>
           </div>

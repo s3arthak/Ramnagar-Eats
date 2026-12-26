@@ -395,6 +395,54 @@
   50% { transform: rotate(6deg) translateY(-10px); }
 }
 
+.landing-phone-search {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: #8a9b94;
+  font-size: 12px;
+  box-shadow: 0 6px 14px rgba(23, 59, 53, 0.06);
+}
+
+.landing-phone-card-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.landing-phone-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #fff0e6;
+  font-size: 18px;
+}
+
+.landing-phone-card button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #173b35;
+  color: #dafa57;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: default;
+}
+
+.landing-phone-nav {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-around;
+  padding: 8px 0;
+  border-radius: 14px;
+  background: #ffffff;
+  font-size: 16px;
+  box-shadow: 0 6px 14px rgba(23, 59, 53, 0.06);
+}
+
 @media (max-width: 860px) {
   .landing-hero {
     grid-template-columns: 1fr;
