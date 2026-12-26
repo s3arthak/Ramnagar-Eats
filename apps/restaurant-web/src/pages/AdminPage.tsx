@@ -11,6 +11,8 @@ interface Metrics {
   restaurants: number;
   customers: number;
   revenue: number;
+  rangeOrders?: number | null;
+  rangeRevenue?: number | null;
 }
 interface AdminRestaurant {
   id: string;
@@ -76,20 +78,6 @@ interface AdminRider {
   totalEarnings: number;
   createdAt: string;
 }
-interface NotificationAuditRow {
-  id: string;
-  sentBy: { id: string; name: string; email: string };
-  type: string;
-  title: string;
-  body: string;
-  url: string;
-  test: boolean;
-  targeted: number;
-  sent: number;
-  failed: number;
-  removed: number;
-  createdAt: string;
-}
 interface AdminBanner {
   id: string;
   restaurantId: string | null;
@@ -115,17 +103,17 @@ interface AdminHelpTicket {
   replies: { id: string; authorRole: string; message: string; createdAt: string }[];
   createdAt: string;
 }
-interface NotificationForm {
-  type: "ANNOUNCEMENT" | "PROMOTION";
-  title: string;
-  body: string;
-  url: string;
+interface AdminLogRow {
+  id: string;
+  adminName: string;
+  action: string;
+  detail: string;
+  createdAt: string;
 }
 
 const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pincode: "", radiusKm: 15 };
-const EMPTY_NOTIFICATION: NotificationForm = { type: "ANNOUNCEMENT", title: "", body: "", url: "" };
 
-type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "notifications" | "banners" | "help";
+type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "banners" | "help" | "activity";
 
 interface CouponForm {
   code: string;
@@ -159,8 +147,9 @@ export function AdminPage() {
   const [riders, setRiders] = useState<AdminRider[]>([]);
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
   const [couponForm, setCouponForm] = useState<CouponForm>(EMPTY_COUPON);
-  const [notificationForm, setNotificationForm] = useState<NotificationForm>(EMPTY_NOTIFICATION);
-  const [notificationAudits, setNotificationAudits] = useState<NotificationAuditRow[]>([]);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [logs, setLogs] = useState<AdminLogRow[]>([]);
   const [adminBanners, setAdminBanners] = useState<AdminBanner[]>([]);
   const [bannerSearch, setBannerSearch] = useState("");
   const [bannerStatusFilter, setBannerStatusFilter] = useState<"all" | "active" | "disabled">("all");
@@ -168,9 +157,6 @@ export function AdminPage() {
   const [newBanner, setNewBanner] = useState({ title: "", description: "", deepLinkUrl: "" });
   const [newBannerFile, setNewBannerFile] = useState<File | null>(null);
   const [savingBanner, setSavingBanner] = useState(false);
-  const [pushReady, setPushReady] = useState(false);
-  const [sendingNotification, setSendingNotification] = useState<"" | "test" | "broadcast">("");
-  const [notificationResult, setNotificationResult] = useState("");
   const [notice, setNotice] = useState("");
   const { push } = useToast();
   const [savingArea, setSavingArea] = useState(false);
@@ -178,33 +164,38 @@ export function AdminPage() {
   const [helpTickets, setHelpTickets] = useState<AdminHelpTicket[]>([]);
   const [helpReplyText, setHelpReplyText] = useState<Record<string, string>>({});
 
+  const dateQuery = useCallback(() => {
+    const params = new URLSearchParams();
+    if (fromDate) params.set("from", fromDate);
+    if (toDate) params.set("to", toDate);
+    const value = params.toString();
+    return value ? `?${value}` : "";
+  }, [fromDate, toDate]);
+
   const load = useCallback(async () => {
     try {
-      const [metricsData, restaurantData, riderData, userData, orderData, areaData, couponData, auditData, pushData] = await Promise.all([
-        api.get<{ metrics: Metrics }>("/admin/metrics"),
+      const dq = dateQuery();
+      const [metricsData, restaurantData, riderData, userData, orderData, areaData, couponData] = await Promise.all([
+        api.get<{ metrics: Metrics & { rangeOrders?: number | null; rangeRevenue?: number | null } }>(`/admin/metrics${dq}`),
         api.get<{ restaurants: AdminRestaurant[] }>("/admin/restaurants"),
         api.get<{ riders: AdminRider[] }>("/admin/riders"),
         api.get<{ users: AdminUser[] }>("/admin/users"),
-        api.get<{ orders: AdminOrder[] }>("/admin/orders"),
+        api.get<{ orders: AdminOrder[] }>(`/admin/orders${dq}`),
         api.get<{ serviceArea: ServiceArea }>("/admin/service-area"),
         api.get<{ coupons: AdminCoupon[] }>("/admin/coupons"),
-        api.get<{ audits: NotificationAuditRow[] }>("/admin/notifications/audit"),
-        api.get<{ enabled: boolean }>("/push/config"),
       ]);
-      setMetrics(metricsData.metrics);
+      setMetrics(metricsData.metrics as Metrics);
       setRestaurants(restaurantData.restaurants);
       setRiders(riderData.riders);
       setUsers(userData.users);
       setOrders(orderData.orders);
       setServiceArea(areaData.serviceArea);
       setCoupons(couponData.coupons);
-      setNotificationAudits(auditData.audits);
-      setPushReady(Boolean(pushData.enabled));
       setNotice("");
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not load admin data");
     }
-  }, []);
+  }, [dateQuery]);
 
   const loadHelp = useCallback(async () => {
     try {
@@ -217,16 +208,26 @@ export function AdminPage() {
 
   const loadBanners = useCallback(async () => {
     try {
+      const dq = dateQuery();
       const [bData, lData] = await Promise.all([
         api.get<{ banners: AdminBanner[] }>(`/admin/notifications?status=${bannerStatusFilter}&search=${encodeURIComponent(bannerSearch)}`),
-        api.get<{ logs: any[] }>("/admin/notifications/logs"),
+        api.get<{ logs: any[] }>(`/admin/notifications/logs${dq}`),
       ]);
       setAdminBanners(bData.banners);
       setBannerLogs(lData.logs);
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not load banners");
     }
-  }, [bannerStatusFilter, bannerSearch]);
+  }, [bannerStatusFilter, bannerSearch, dateQuery]);
+
+  const loadLogs = useCallback(async () => {
+    try {
+      const data = await api.get<{ logs: AdminLogRow[] }>(`/admin/logs${dateQuery()}`);
+      setLogs(data.logs);
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not load activity");
+    }
+  }, [dateQuery]);
 
   useEffect(() => {
     void load();
@@ -235,7 +236,8 @@ export function AdminPage() {
   useEffect(() => {
     if (tab === "banners") void loadBanners();
     if (tab === "help") void loadHelp();
-  }, [tab, loadBanners, loadHelp]);
+    if (tab === "activity") void loadLogs();
+  }, [tab, loadBanners, loadHelp, loadLogs]);
 
   async function replyHelpTicket(ticketId: string) {
     const text = (helpReplyText[ticketId] ?? "").trim();
@@ -360,44 +362,6 @@ export function AdminPage() {
     }
   }
 
-  async function sendNotification(test: boolean) {
-    const title = notificationForm.title.trim();
-    const body = notificationForm.body.trim();
-    if (title.length < 2 || !body) {
-      setNotice("Add a title and message before sending.");
-      return;
-    }
-    if (!test) {
-      const audience = notificationForm.type === "PROMOTION" ? "customers who turned on offers" : "all customers";
-      if (!window.confirm(`Send "${title}" to ${audience}?\n\nThis sends immediately and cannot be undone.`)) return;
-    }
-    setNotice("");
-    setNotificationResult("");
-    setSendingNotification(test ? "test" : "broadcast");
-    try {
-      const data = await api.post<{
-        message: string;
-        result: { targeted: number; sent: number; failed: number; removed: number; recipients?: number };
-      }>("/admin/notifications/send", {
-        type: notificationForm.type,
-        title,
-        body,
-        url: notificationForm.url.trim() || undefined,
-        test,
-      });
-      const result = data.result;
-      const customers = typeof result.recipients === "number" ? `, ${result.recipients} customers` : "";
-      setNotificationResult(`${data.message}: ${result.sent} sent, ${result.failed} failed, ${result.targeted} devices targeted${customers}.`);
-      push(data.message, { tone: "success" });
-      setNotificationForm(EMPTY_NOTIFICATION);
-      await load();
-    } catch (caught) {
-      setNotice(caught instanceof Error ? caught.message : "Could not send the notification");
-    } finally {
-      setSendingNotification("");
-    }
-  }
-
   return (
     <>
       <header>
@@ -407,10 +371,23 @@ export function AdminPage() {
         </div>
       </header>
       {notice && <p className="notice">{notice}</p>}
+      <div className="admin-filters">
+        <label>
+          From
+          <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+        </label>
+        <label>
+          To
+          <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        </label>
+        {(fromDate || toDate) && (
+          <button className="action" onClick={() => { setFromDate(""); setToDate(""); }}>Clear dates</button>
+        )}
+      </div>
       <div className="admin-tabs">
-        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications", "banners", "help"] as Tab[]).map((name) => (
+        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "banners", "help", "activity"] as Tab[]).map((name) => (
           <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-                          {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name === "banners" ? "Promotions" : name === "help" ? "Help" : name[0].toUpperCase() + name.slice(1)}
+                          {name === "service" ? "Service area" : name === "banners" ? "Promotions" : name === "help" ? "Help" : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -420,10 +397,12 @@ export function AdminPage() {
           {[
             ["Total orders", String(metrics.totalOrders), "All time"],
             ["Today's orders", String(metrics.todayOrders), "Since midnight"],
+            ...(metrics.rangeOrders != null ? [["Orders in range", String(metrics.rangeOrders), `${fromDate || "start"} to ${toDate || "today"}`]] : []),
             ["Active orders", String(metrics.activeOrders), "In progress"],
             ["Restaurants", String(metrics.restaurants), "Online"],
             ["Customers", String(metrics.customers), "Registered"],
             ["Revenue", inr(metrics.revenue), "Delivered orders"],
+            ...(metrics.rangeRevenue != null ? [["Revenue in range", inr(metrics.rangeRevenue), "Delivered orders"]] : []),
           ].map(([label, value, note]) => (
             <article key={label}>
               <p>{label}</p>
@@ -673,111 +652,6 @@ export function AdminPage() {
         </section>
       )}
 
-      {tab === "notifications" && (
-        <section className="service-area-form notification-admin">
-          <div className="service-area-intro">
-            <h3>Notifications</h3>
-            <p>
-              Send one announcement or promotion. Test with your own device first. Broadcasts to customers respect their
-              offers setting, and every send is listed below.
-            </p>
-          </div>
-
-          {!pushReady && (
-            <p className="notice notice--error" role="status">
-              Sending notifications is not available right now. You can still prepare a message.
-            </p>
-          )}
-
-          <div className="form-grid">
-            <label>
-              Type
-              <select
-                value={notificationForm.type}
-                onChange={(event) =>
-                  setNotificationForm({ ...notificationForm, type: event.target.value as NotificationForm["type"] })
-                }
-              >
-                <option value="ANNOUNCEMENT">Announcement</option>
-                <option value="PROMOTION">Promotion (opted-in customers only)</option>
-              </select>
-            </label>
-            <label>
-              Destination (optional)
-              <input
-                value={notificationForm.url}
-                onChange={(event) => setNotificationForm({ ...notificationForm, url: event.target.value })}
-                placeholder="/restaurants or /orders/<id>"
-                maxLength={200}
-              />
-            </label>
-            <label className="wide">
-              Title ({notificationForm.title.length}/80)
-              <input
-                value={notificationForm.title}
-                onChange={(event) => setNotificationForm({ ...notificationForm, title: event.target.value })}
-                placeholder="Tonight's special"
-                maxLength={80}
-              />
-            </label>
-            <label className="wide">
-              Message ({notificationForm.body.length}/200)
-              <textarea
-                value={notificationForm.body}
-                onChange={(event) => setNotificationForm({ ...notificationForm, body: event.target.value })}
-                placeholder="Order now from local kitchens in Ramnagar."
-                maxLength={200}
-              />
-            </label>
-          </div>
-
-          <div className="notification-preview" aria-label="Notification preview">
-            <small>PREVIEW</small>
-            <strong>{notificationForm.title.trim() || "Ramnagar Eats"}</strong>
-            <p>{notificationForm.body.trim() || "Your message will appear here."}</p>
-            <span>Opens: {notificationForm.url.trim() || (notificationForm.type === "PROMOTION" ? "/restaurants" : "/")}</span>
-          </div>
-
-          <div className="notification-actions">
-            <button
-              className="action"
-              disabled={!pushReady || sendingNotification !== "" || notificationForm.title.trim().length < 2 || !notificationForm.body.trim()}
-              onClick={() => void sendNotification(true)}
-            >
-              {sendingNotification === "test" ? "Sending test…" : "Send test to my devices"}
-            </button>
-            <button
-              className="action accept"
-              disabled={!pushReady || sendingNotification !== "" || notificationForm.title.trim().length < 2 || !notificationForm.body.trim()}
-              onClick={() => void sendNotification(false)}
-            >
-              {sendingNotification === "broadcast" ? "Sending…" : "Send to customers"}
-            </button>
-          </div>
-          {notificationResult && <p className="notice notice--success" role="status">{notificationResult}</p>}
-
-          <div className="notification-audit">
-            <h4>Recent sends</h4>
-            {notificationAudits.length === 0 && <p className="muted">No notifications have been sent yet.</p>}
-            {notificationAudits.map((audit) => (
-              <article key={audit.id} className="notification-audit-row">
-                <div>
-                  <strong>{audit.title}</strong>
-                  <p>{audit.body}</p>
-                  <small>
-                    {audit.type} · {audit.test ? "Test" : "Broadcast"} · sent by {audit.sentBy.name}
-                    {audit.sentBy.email ? ` (${audit.sentBy.email})` : ""} · {timeAgo(audit.createdAt)}
-                  </small>
-                </div>
-                <span>
-                  {audit.sent} sent / {audit.failed} failed / {audit.targeted} devices
-                </span>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
       {tab === "banners" && (
         <section className="service-area-form">
           <div className="service-area-intro">
@@ -930,6 +804,31 @@ export function AdminPage() {
               </div>
             </article>
           ))}
+        </section>
+      )}
+      {tab === "activity" && (
+        <section className="service-area-form">
+          <div className="service-area-intro">
+            <h3>Admin activity</h3>
+            <p>Recent changes made from the admin panel. Use the date filter above to narrow the list.</p>
+          </div>
+          <div className="table">
+            <div className="table-header">
+              <span>WHEN</span>
+              <span>ADMIN</span>
+              <span>ACTION</span>
+              <span>DETAILS</span>
+            </div>
+            {logs.map((log) => (
+              <div className="table-row" key={log.id}>
+                <span className="muted">{new Date(log.createdAt).toLocaleString()}</span>
+                <strong>{log.adminName}</strong>
+                <span>{log.action}</span>
+                <span>{log.detail}</span>
+              </div>
+            ))}
+            {logs.length === 0 && <p className="muted">No admin activity for this date range.</p>}
+          </div>
         </section>
       )}
     </>

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import multer from "multer";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
+import { AdminLog } from "../../models/AdminLog.js";
 import { NotificationBanner } from "../../models/NotificationBanner.js";
 import { NotificationPushLog } from "../../models/NotificationPushLog.js";
 import { Restaurant } from "../../models/Restaurant.js";
@@ -15,6 +16,14 @@ import sharp from "sharp";
 
 const router = Router();
 router.use(authenticate, authorize("ADMIN"));
+
+async function logAdminAction(adminId: string, action: string, detail: string) {
+  try {
+    await AdminLog.create({ adminId: adminId as any, action, detail });
+  } catch {
+    /* logging must never break the action */
+  }
+}
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 const ALLOWED_BANNER_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -162,10 +171,12 @@ router.post(
           await NotificationPushLog.findByIdAndUpdate(log._id, { status: "FAILED", errorSummary: error instanceof Error ? error.message : "Unknown error" });
         }
       })();
+      void logAdminAction(request.user!.id, "Promotion sent", banner.title);
       response.status(202).json({ success: true, message: "Push queued", logId: log._id.toString(), banner: bannerDto(banner) });
       return;
     }
 
+    void logAdminAction(request.user!.id, "Promotion created", banner.title);
     return ok(response, { banner: bannerDto(banner), message: "Banner created" }, 201);
   }),
 );
@@ -198,6 +209,7 @@ router.post(
       lastPushedAt: new Date(),
       $inc: { totalPushes: 1 },
     });
+    void logAdminAction(request.user!.id, "Promotion sent", banner.title);
 
     const deepLink = banner.deepLinkUrl || (restaurantId ? `/restaurant/${restaurantId}` : "/");
     void (async () => {
@@ -241,6 +253,7 @@ router.patch(
       { returnDocument: "after" },
     );
     if (!banner) throw notFound("Banner not found", "BANNER_NOT_FOUND");
+    void logAdminAction(request.user!.id, parsed.data.isActive ? "Promotion enabled" : "Promotion disabled", banner.title);
     return ok(response, { banner: bannerDto(banner), message: "Status updated" });
   }),
 );
@@ -253,6 +266,7 @@ router.delete(
     if (!banner) throw notFound("Banner not found", "BANNER_NOT_FOUND");
     if (banner.imageStorageKey) await imageService.delete(banner.imageStorageKey).catch(() => undefined);
     await banner.deleteOne();
+    void logAdminAction(request.user!.id, "Promotion deleted", banner.title);
     return response.status(204).send();
   }),
 );
@@ -267,14 +281,31 @@ router.get(
         limit: z.coerce.number().min(1).max(100).optional().default(20),
         restaurantId: z.string().optional(),
         status: z.enum(["QUEUED", "SENT", "PARTIAL", "FAILED"]).optional(),
+        from: z.string().optional(),
+        to: z.string().optional(),
       })
       .safeParse(request.query);
     if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
-    const { page, limit, restaurantId, status } = parsed.data;
+    const { page, limit, restaurantId, status, from, to } = parsed.data;
 
     const filter: Record<string, unknown> = {};
     if (restaurantId) filter.restaurantId = restaurantId;
     if (status) filter.status = status;
+    if (from || to) {
+      const range: Record<string, unknown> = {};
+      if (from) {
+        const start = new Date(from);
+        if (!Number.isNaN(start.getTime())) range.$gte = start;
+      }
+      if (to) {
+        const end = new Date(to);
+        if (!Number.isNaN(end.getTime())) {
+          end.setHours(23, 59, 59, 999);
+          range.$lte = end;
+        }
+      }
+      if (Object.keys(range).length > 0) filter.createdAt = range;
+    }
 
     const total = await NotificationPushLog.countDocuments(filter);
     const logs = await NotificationPushLog.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean();

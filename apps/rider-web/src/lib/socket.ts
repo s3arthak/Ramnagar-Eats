@@ -1,12 +1,13 @@
 import { io, Socket } from "socket.io-client";
-import { API_BASE, getToken } from "./api";
+import { getToken } from "./api";
+
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? (import.meta.env.PROD ? "https://ramnagar-eats-api.onrender.com" : "http://localhost:5000");
 
 let socket: Socket | null = null;
 
 export function connectSocket(): Socket {
   if (socket?.connected) return socket;
-  const wsBase = API_BASE.replace("/api/v1", "");
-  socket = io(wsBase, { auth: { token: getToken() }, transports: ["websocket"] });
+  socket = io(SOCKET_URL, { auth: { token: getToken() }, transports: ["websocket"] });
   return socket;
 }
 

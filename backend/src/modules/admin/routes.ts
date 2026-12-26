@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { config } from "../../config.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
+import { AdminLog } from "../../models/AdminLog.js";
 import { Banner } from "../../models/Banner.js";
 import { Coupon } from "../../models/Coupon.js";
 import { HelpTicket } from "../../models/HelpTicket.js";
@@ -20,6 +21,31 @@ import { ApiError, asyncHandler, badRequest, notFound, ok } from "../../utils/er
 const router = Router();
 
 router.use(authenticate, authorize("ADMIN"));
+
+function dateRangeFilter(from?: string, to?: string): Record<string, unknown> | null {
+  if (!from && !to) return null;
+  const filter: Record<string, unknown> = {};
+  if (from) {
+    const start = new Date(from);
+    if (!Number.isNaN(start.getTime())) filter.$gte = start;
+  }
+  if (to) {
+    const end = new Date(to);
+    if (!Number.isNaN(end.getTime())) {
+      end.setHours(23, 59, 59, 999);
+      filter.$lte = end;
+    }
+  }
+  return Object.keys(filter).length > 0 ? filter : null;
+}
+
+async function logAdminAction(adminId: string, action: string, detail: string) {
+  try {
+    await AdminLog.create({ adminId: adminId as any, action, detail });
+  } catch {
+    /* logging must never break the action */
+  }
+}
 
 /* ===== Banner management (home-page carousel) ===== */
 
@@ -57,30 +83,33 @@ router.get(
 
 router.post(
   "/banners",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = bannerSchema.safeParse(request.body);
     if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
     const banner = await Banner.create(parsed.data);
+    void logAdminAction(request.user!.id, "Banner created", `Home banner "${banner.title}"`);
     return ok(response, { banner: bannerDto(banner), message: "Banner created" }, 201);
   }),
 );
 
 router.patch(
   "/banners/:bannerId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = bannerSchema.partial().safeParse(request.body);
     if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
     const banner = await Banner.findByIdAndUpdate(request.params.bannerId, parsed.data, { returnDocument: "after", runValidators: true });
     if (!banner) throw notFound("Banner not found", "BANNER_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Banner updated", `Home banner "${banner.title}"`);
     return ok(response, { banner: bannerDto(banner), message: "Banner updated" });
   }),
 );
 
 router.delete(
   "/banners/:bannerId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const banner = await Banner.findByIdAndDelete(request.params.bannerId);
     if (!banner) throw notFound("Banner not found", "BANNER_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Banner deleted", `Home banner "${banner.title}"`);
     return response.status(204).send();
   }),
 );
@@ -107,6 +136,7 @@ router.patch(
       .safeParse(request.body);
     if (!parsed.success) throw badRequest("Invalid service area settings", "VALIDATION_ERROR");
     const serviceArea = await updateServiceArea(parsed.data, request.user!.id);
+    void logAdminAction(request.user!.id, "Delivery area updated", `${parsed.data.address || "Center"} · ${parsed.data.radiusKm} km`);
     return ok(response, { serviceArea, message: "Delivery area updated" });
   }),
 );
@@ -132,11 +162,12 @@ router.get(
 
 router.patch(
   "/restaurants/:restaurantId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = z.object({ isActive: z.boolean().optional(), isOpen: z.boolean().optional() }).safeParse(request.body);
     if (!parsed.success) throw badRequest("Invalid update", "VALIDATION_ERROR");
     const restaurant = await Restaurant.findByIdAndUpdate(request.params.restaurantId, parsed.data, { returnDocument: "after" });
     if (!restaurant) throw notFound("Restaurant not found", "RESTAURANT_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Restaurant updated", `${restaurant.name} · ${restaurant.isActive ? "active" : "disabled"}`);
     return ok(response, { restaurant: { id: restaurant._id.toString(), name: restaurant.name, isActive: restaurant.isActive, isOpen: restaurant.isOpen } });
   }),
 );
@@ -153,10 +184,12 @@ router.get(
 
 router.get(
   "/orders",
-  asyncHandler(async (request, response) => {
-    const parsed = z.object({ status: z.enum(ORDER_STATUSES).optional() }).safeParse(request.query);
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ status: z.enum(ORDER_STATUSES).optional(), from: z.string().optional(), to: z.string().optional() }).safeParse(request.query);
     const filter: Record<string, unknown> = parsed.success && parsed.data.status ? { status: parsed.data.status } : {};
-    const orders = await Order.find(filter).sort({ createdAt: -1 }).limit(100);
+    const range = parsed.success ? dateRangeFilter(parsed.data.from, parsed.data.to) : null;
+    if (range) filter.createdAt = range;
+    const orders = await Order.find(filter).sort({ createdAt: -1 }).limit(200);
     const customerIds = [...new Set(orders.map((order) => order.customerId.toString()))];
     const customers = await User.find({ _id: { $in: customerIds } }).select("name phone");
     const nameBy = new Map(customers.map((customer) => [customer._id.toString(), customer.name]));
@@ -166,7 +199,7 @@ router.get(
 
 router.get(
   "/orders/:orderId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const order = await Order.findById(request.params.orderId);
     if (!order) throw notFound("Order not found", "ORDER_NOT_FOUND");
     const customer = await User.findById(order.customerId).select("name phone");
@@ -217,19 +250,20 @@ router.get(
 
 router.post(
   "/coupons",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = couponSchema.safeParse(request.body);
     if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
     const existing = await Coupon.findOne({ code: parsed.data.code });
     if (existing) throw badRequest("A coupon with this code already exists", "COUPON_EXISTS");
     const coupon = await Coupon.create(parsed.data);
+    void logAdminAction(request.user!.id, "Coupon created", coupon.code);
     return ok(response, { coupon: couponDto(coupon), message: "Coupon created" }, 201);
   }),
 );
 
 router.patch(
   "/coupons/:couponId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = couponSchema.partial().safeParse(request.body);
     if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
     if (parsed.data.code) {
@@ -238,15 +272,17 @@ router.patch(
     }
     const coupon = await Coupon.findByIdAndUpdate(request.params.couponId, parsed.data, { returnDocument: "after", runValidators: true });
     if (!coupon) throw notFound("Coupon not found", "COUPON_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Coupon updated", coupon.code);
     return ok(response, { coupon: couponDto(coupon), message: "Coupon updated" });
   }),
 );
 
 router.delete(
   "/coupons/:couponId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const coupon = await Coupon.findByIdAndDelete(request.params.couponId);
     if (!coupon) throw notFound("Coupon not found", "COUPON_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Coupon deleted", coupon.code);
     return response.status(204).send();
   }),
 );
@@ -290,7 +326,7 @@ router.get(
 
 router.patch(
   "/riders/:riderId",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = z.object({ riderApproval: z.enum(["APPROVED", "REJECTED"]) }).safeParse(request.body);
     if (!parsed.success) throw badRequest("riderApproval must be APPROVED or REJECTED", "VALIDATION_ERROR");
     const rider = await User.findOneAndUpdate(
@@ -299,31 +335,42 @@ router.patch(
       { returnDocument: "after" },
     );
     if (!rider) throw notFound("Rider not found", "NOT_FOUND");
+    void logAdminAction(request.user!.id, `Rider ${parsed.data.riderApproval.toLowerCase()}`, rider.name);
     return ok(response, { rider: { id: rider._id.toString(), name: rider.name, riderApproval: rider.riderApproval } });
   }),
 );
 
 router.get(
   "/metrics",
-  asyncHandler(async (_request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ from: z.string().optional(), to: z.string().optional() }).safeParse(request.query);
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
-    const [totalOrders, todayOrders, activeOrders, restaurants, customers, revenue] = await Promise.all([
+    const range = parsed.success ? dateRangeFilter(parsed.data.from, parsed.data.to) : null;
+    const orderFilter: Record<string, unknown> = range ? { createdAt: range } : {};
+    const revenueMatch: Record<string, unknown> = range ? { status: "DELIVERED", createdAt: range } : { status: "DELIVERED" };
+    const [totalOrders, todayOrders, rangeOrders, activeOrders, restaurants, customers, revenue, rangeRevenue] = await Promise.all([
       Order.countDocuments({}),
       Order.countDocuments({ createdAt: { $gte: todayStart } }),
+      range ? Order.countDocuments(orderFilter) : Promise.resolve(null),
       Order.countDocuments({ status: { $in: ["PLACED", "CONFIRMED", "PREPARING", "READY", "PICKED_UP", "OUT_FOR_DELIVERY"] } }),
       Restaurant.countDocuments({ isActive: true }),
       User.countDocuments({ role: "CUSTOMER" }),
       Order.aggregate([{ $match: { status: "DELIVERED" } }, { $group: { _id: null, total: { $sum: "$total" } } }]),
+      Order.aggregate([{ $match: revenueMatch }, { $group: { _id: null, total: { $sum: "$total" } } }]),
     ]);
     return ok(response, {
       metrics: {
         totalOrders,
         todayOrders,
+        rangeOrders,
         activeOrders,
         restaurants,
         customers,
         revenue: revenue[0]?.total ?? 0,
+        rangeRevenue: range ? (rangeRevenue[0]?.total ?? 0) : null,
+        from: parsed.success ? parsed.data.from ?? null : null,
+        to: parsed.success ? parsed.data.to ?? null : null,
       },
     });
   }),
@@ -465,7 +512,7 @@ const adminHelpTicketDto = async (ticket: any) => {
 
 router.get(
   "/help-tickets",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]).optional() }).safeParse(request.query);
     const filter: Record<string, unknown> = parsed.success && parsed.data.status ? { status: parsed.data.status } : {};
     const tickets = await HelpTicket.find(filter).sort({ createdAt: -1 }).limit(200);
@@ -483,18 +530,44 @@ router.post(
     if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
     ticket.replies.push({ authorRole: "ADMIN", authorId: request.user!.id as any, message: parsed.data.message });
     await ticket.save();
+    void logAdminAction(request.user!.id, "Help reply sent", ticket.subject);
     return ok(response, { ticket: await adminHelpTicketDto(ticket) });
   }),
 );
 
 router.patch(
   "/help-tickets/:id/status",
-  asyncHandler(async (request, response) => {
+  asyncHandler(async (request: AuthRequest, response) => {
     const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]) }).safeParse(request.body);
     if (!parsed.success) throw badRequest("Invalid status", "VALIDATION_ERROR");
     const ticket = await HelpTicket.findByIdAndUpdate(request.params.id, { status: parsed.data.status }, { returnDocument: "after" });
     if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
+    void logAdminAction(request.user!.id, `Help ticket ${parsed.data.status.toLowerCase()}`, ticket.subject);
     return ok(response, { ticket: await adminHelpTicketDto(ticket) });
+  }),
+);
+
+router.get(
+  "/logs",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ from: z.string().optional(), to: z.string().optional(), limit: z.coerce.number().min(1).max(200).optional().default(100) }).safeParse(request.query);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const filter: Record<string, unknown> = {};
+    const range = dateRangeFilter(parsed.data.from, parsed.data.to);
+    if (range) filter.createdAt = range;
+    const logs = await AdminLog.find(filter).sort({ createdAt: -1 }).limit(parsed.data.limit).lean();
+    const adminIds = [...new Set(logs.map((log) => log.adminId.toString()))];
+    const admins = await User.find({ _id: { $in: adminIds } }).select("name email").lean();
+    const adminById = new Map(admins.map((admin) => [admin._id.toString(), admin]));
+    return ok(response, {
+      logs: logs.map((log: any) => ({
+        id: log._id.toString(),
+        adminName: adminById.get(log.adminId.toString())?.name ?? "Admin",
+        action: log.action,
+        detail: log.detail,
+        createdAt: log.createdAt,
+      })),
+    });
   }),
 );
 

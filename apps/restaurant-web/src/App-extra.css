@@ -282,3 +282,17 @@ img,table{max-width:100%}
   .stats { grid-template-columns: 1fr; }
   h1 { font-size: 22px; }
 }
+
+/* ===== Admin polish ===== */
+.admin-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 12px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:760px}
+.admin-filters label{display:grid;gap:5px;font-size:11px;font-weight:900;color:var(--muted)}
+.admin-filters input[type="date"]{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+.admin-tabs{position:sticky;top:0;z-index:5;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.admin-tabs button{white-space:nowrap}
+.table{overflow-x:auto}
+@media(max-width:720px){
+  .admin-filters{max-width:none;padding:10px}
+  .admin-filters label{flex:1 1 140px}
+  .admin-filters input[type="date"]{width:100%}
+  .admin-tabs{top:0;padding:4px}
+}

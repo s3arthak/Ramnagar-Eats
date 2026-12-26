@@ -260,7 +260,8 @@ function notificationFromData(data: Record<string, unknown> | undefined) {
   const body = payloadText(raw.body, 200) || "Open the app for the latest update.";
   const url = safeNotificationUrl(raw.url);
   const tag = payloadText(raw.tag, 120) || `ramnagar-${type.toLowerCase()}`;
-  return { type, title, body, url, tag };
+  const image = typeof raw.image === "string" && /^https?:\/\//i.test(raw.image) ? raw.image : "";
+  return { type, title, body, url, tag, image };
 }
 
 let foregroundListenerStarted = false;
@@ -289,6 +290,7 @@ export function startForegroundPushListener(): void {
           body: notice.body,
           icon: "/icons/icon-192.png",
           badge: "/icons/icon-192.png",
+          ...(notice.image ? { image: notice.image } : {}),
           tag: notice.tag,
           data: { url: notice.url, type: notice.type },
         };

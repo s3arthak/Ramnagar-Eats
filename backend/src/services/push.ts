@@ -70,14 +70,19 @@ async function sendToTokens(tokens: string[], payload: PushPayload): Promise<Pus
 
   const notification: Record<string, string> = { title: data.title, body: data.body };
   if (payload.imageUrl) notification.imageUrl = payload.imageUrl;
-  const webpush = payload.imageUrl
-    ? { notification: { title: data.title, body: data.body, image: payload.imageUrl } }
-    : undefined;
+  const customerWebUrl = (process.env.CUSTOMER_WEB_URL ?? "").replace(/\/+$/, "");
+  const webpushNotification: Record<string, string> = { title: data.title, body: data.body };
+  if (payload.imageUrl) webpushNotification.image = payload.imageUrl;
+  if (customerWebUrl) {
+    webpushNotification.icon = `${customerWebUrl}/icons/icon-192.png`;
+    webpushNotification.badge = `${customerWebUrl}/icons/icon-192.png`;
+  }
+  const webpush = { notification: webpushNotification };
 
   for (let index = 0; index < tokens.length; index += BATCH_SIZE) {
     const batch = tokens.slice(index, index + BATCH_SIZE);
     try {
-      const response = await messaging.sendEachForMulticast({ tokens: batch, data, notification, ...(webpush ? { webpush } : {}) });
+      const response = await messaging.sendEachForMulticast({ tokens: batch, data, notification, webpush });
       sent += response.successCount;
       failed += response.failureCount;
       response.responses.forEach((result, resultIndex) => {
