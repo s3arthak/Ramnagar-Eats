@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Share } from "lucide-react";
+import { Download } from "lucide-react";
 import { isIosDevice, isStandaloneApp } from "../lib/install";
 import "../landing.css";
 
@@ -13,6 +13,7 @@ export function LandingPage() {
   const [installed, setInstalled] = useState(isStandaloneApp());
   const [showSteps, setShowSteps] = useState(isIosDevice());
   const [installing, setInstalling] = useState(false);
+  const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
 
   useEffect(() => {
     if (installed) return;
@@ -66,6 +67,9 @@ export function LandingPage() {
           <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" />
           <h1 id="landing-title">App is ready</h1>
           <p>Open it from your home screen to start ordering.</p>
+          <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/"; }}>
+            Open app
+          </button>
         </section>
       </main>
     );
@@ -94,6 +98,12 @@ export function LandingPage() {
               {showSteps ? "Hide steps" : "Install steps"}
             </button>
           </div>
+          {installing && (
+            <div className="landing-progress" aria-label="Installing">
+              <div className="landing-progress-bar" />
+              <span>Installing… please wait</span>
+            </div>
+          )}
         </div>
 
         <div className="landing-phone" aria-hidden="true">
@@ -118,9 +128,17 @@ export function LandingPage() {
           <h2>Install in 3 quick steps</h2>
           {isIosDevice() ? (
             <ol>
-              <li><Share size={16} /> Tap the Share button in Safari.</li>
+              <li>Tap the Share button in Safari.</li>
               <li>Choose <b>Add to Home Screen</b>.</li>
+              <li>Tap <b>Add</b>.</li>
               <li>Open <b>Ramnagar Eats</b> from your home screen.</li>
+            </ol>
+          ) : isAndroid ? (
+            <ol>
+              <li>Tap the menu (three dots) in Chrome.</li>
+              <li>Choose <b>Install app</b> or <b>Add to Home Screen</b>.</li>
+              <li>Tap <b>Install</b>.</li>
+              <li>Open <b>Ramnagar Eats</b> from your home screen or app list.</li>
             </ol>
           ) : promptEvent ? (
             <ol>
@@ -130,9 +148,9 @@ export function LandingPage() {
             </ol>
           ) : (
             <ol>
-              <li>Open your browser menu.</li>
-              <li>Choose <b>Install app</b> or <b>Add to Home Screen</b>.</li>
-              <li>Open <b>Ramnagar Eats</b> from your home screen or app list.</li>
+              <li>Click the install icon in the address bar.</li>
+              <li>Click <b>Install</b>.</li>
+              <li>Open <b>Ramnagar Eats</b> from your apps or Start menu.</li>
             </ol>
           )}
         </section>

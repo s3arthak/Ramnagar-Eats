@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Share } from "lucide-react";
+import { Download } from "lucide-react";
 import { isIosDevice, isStandaloneApp } from "../lib/install";
 import "../landing.css";
 
@@ -64,6 +64,9 @@ export function LandingPage() {
           <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" />
           <h1 id="landing-title">Restaurant dashboard is ready</h1>
           <p>Open the installed app to manage orders and your menu.</p>
+          <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/"; }}>
+            Open app
+          </button>
         </section>
       </main>
     );
@@ -92,6 +95,12 @@ export function LandingPage() {
               {showSteps ? "Hide steps" : "Install steps"}
             </button>
           </div>
+          {installing && (
+            <div className="landing-progress" aria-label="Installing">
+              <div className="landing-progress-bar" />
+              <span>Installing… please wait</span>
+            </div>
+          )}
           <p className="landing-note">This site is only for installing the app.</p>
         </div>
       </section>
@@ -101,21 +110,23 @@ export function LandingPage() {
           <h2>Install in 3 quick steps</h2>
           {isIosDevice() ? (
             <ol>
-              <li><Share size={16} /> Tap Share in Safari.</li>
+              <li>Tap the Share button in Safari.</li>
               <li>Choose <b>Add to Home Screen</b>.</li>
+              <li>Tap <b>Add</b>.</li>
               <li>Open <b>Ramnagar Eats Restaurant</b> from your home screen.</li>
             </ol>
           ) : promptEvent ? (
             <ol>
               <li>Tap <b>Install app</b> above.</li>
               <li>Confirm with your browser.</li>
-              <li>Open <b>Ramnagar Eats Restaurant</b> from your home screen.</li>
+              <li>Open <b>Ramnagar Eats Restaurant</b> from your home screen or app list.</li>
             </ol>
           ) : (
             <ol>
               <li>Open your browser menu.</li>
               <li>Choose <b>Install app</b> or <b>Add to Home Screen</b>.</li>
-              <li>Open <b>Ramnagar Eats Restaurant</b> from your home screen.</li>
+              <li>Tap <b>Install</b>.</li>
+              <li>Open <b>Ramnagar Eats Restaurant</b> from your home screen or app list.</li>
             </ol>
           )}
         </section>
