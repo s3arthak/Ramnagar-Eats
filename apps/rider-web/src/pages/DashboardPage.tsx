@@ -61,13 +61,13 @@ export function DashboardPage() {
       {/* Approval pending */}
       {isPending && (
         <div className="banner banner-pending">
-          <p className="banner-title">⏳ Account Pending Approval</p>
+          <p className="banner-title">Account pending approval</p>
           <p className="banner-desc">An admin will review your account shortly.</p>
         </div>
       )}
       {isRejected && (
         <div className="banner banner-rejected">
-          <p className="banner-title">❌ Account Rejected</p>
+          <p className="banner-title">Account rejected</p>
           <p className="banner-desc">Contact support for more information.</p>
         </div>
       )}
@@ -112,12 +112,12 @@ export function DashboardPage() {
         <div className="card stat-card">
           <Package size={22} color="var(--green-500)" style={{ margin: "0 auto 6px" }} />
           <p className="stat-value">{rider?.todayDeliveries ?? 0}</p>
-          <p className="stat-label">Today's Deliveries</p>
+          <p className="stat-label">Today's deliveries</p>
         </div>
         <div className="card stat-card">
           <Wallet size={22} color="var(--green-500)" style={{ margin: "0 auto 6px" }} />
           <p className="stat-value">₹{rider?.todayEarnings ?? 0}</p>
-          <p className="stat-label">Today's Earnings</p>
+          <p className="stat-label">Today's earnings</p>
         </div>
       </div>
 

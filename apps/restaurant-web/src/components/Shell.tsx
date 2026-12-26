@@ -82,7 +82,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
           <small>RESTAURANT STATUS</small>
           <button onClick={() => void toggleOpen()} disabled={!restaurant}>
             <i className={restaurant?.isOpen && restaurant?.isAcceptingOrders ? "open-dot" : ""} />
-            {restaurant ? (restaurant.isOpen && restaurant.isAcceptingOrders ? "Accepting orders" : restaurant.isOpen ? "Paused — not accepting" : "Temporarily closed") : "Set up profile"}
+            {restaurant ? (restaurant.isOpen && restaurant.isAcceptingOrders ? "Accepting orders" : restaurant.isOpen ? "Paused, not accepting" : "Temporarily closed") : "Set up profile"}
           </button>
           <button className="logout" onClick={() => void logout().then(() => navigate("/login"))}>
             Sign out ({user?.name.split(" ")[0]})

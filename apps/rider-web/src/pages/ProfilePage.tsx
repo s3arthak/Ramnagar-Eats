@@ -86,15 +86,15 @@ export function ProfilePage() {
           <div className="stats-grid">
             <div className="card stat-card">
               <p className="stat-value">{rider.todayDeliveries}</p>
-              <p className="stat-label">Today's Deliveries</p>
+              <p className="stat-label">Today's deliveries</p>
             </div>
             <div className="card stat-card">
               <p className="stat-value">₹{rider.todayEarnings}</p>
-              <p className="stat-label">Today's Earnings</p>
+              <p className="stat-label">Today's earnings</p>
             </div>
           </div>
 
-          <button className="btn btn-outline btn-block" onClick={startEdit}>Edit Profile</button>
+          <button className="btn btn-outline btn-block" onClick={startEdit}>Edit profile</button>
           <button className="btn btn-outline btn-block" style={{ marginTop: 8, color: "var(--red-500)" }} onClick={() => void logout().then(() => navigate("/login"))}>Sign Out</button>
         </>
       ) : (
@@ -117,7 +117,7 @@ export function ProfilePage() {
           </div>
           {error && <p className="error-text">{error}</p>}
           <button className="btn btn-primary btn-block" onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
-            {updateMutation.isPending ? "Saving…" : "Save Changes"}
+            {updateMutation.isPending ? "Saving…" : "Save changes"}
           </button>
           <button className="btn btn-outline btn-block" style={{ marginTop: 8 }} onClick={() => setEditing(false)}>Cancel</button>
         </>

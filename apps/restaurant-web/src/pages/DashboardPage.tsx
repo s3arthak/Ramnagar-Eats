@@ -76,7 +76,7 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
           <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {data.restaurant.name}.</h1>
         </div>
         <span className={`status ${data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false ? "delivered" : "cancelled"}`}>
-          {data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false ? "Accepting orders" : data.restaurant.isOpen ? "Paused — not accepting" : "Temporarily closed"}
+          {data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false ? "Accepting orders" : data.restaurant.isOpen ? "Paused, not accepting" : "Temporarily closed"}
         </span>
       </header>
       {notice && <p className="notice">{notice}</p>}

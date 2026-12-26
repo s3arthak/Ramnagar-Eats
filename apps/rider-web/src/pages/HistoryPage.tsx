@@ -22,18 +22,18 @@ export function HistoryPage() {
 
   return (
     <div>
-      <h1 className="page-title">Delivery History</h1>
+      <h1 className="page-title">Delivery history</h1>
 
       {/* Summary */}
       <div className="history-summary">
         <div className="card stat-card">
           <Package size={22} color="var(--green-500)" style={{ margin: "0 auto 6px" }} />
           <p className="stat-value">{deliveries.length}</p>
-          <p className="stat-label">Total Deliveries</p>
+          <p className="stat-label">Total deliveries</p>
         </div>
         <div className="card stat-card">
           <p className="stat-value">₹{totalEarnings}</p>
-          <p className="stat-label">Total Earned</p>
+          <p className="stat-label">Total earned</p>
         </div>
       </div>
 

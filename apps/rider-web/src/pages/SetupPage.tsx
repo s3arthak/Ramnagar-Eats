@@ -32,7 +32,7 @@ export function SetupPage() {
 
   return (
     <div className="setup-page" style={{ padding: "32px 16px" }}>
-      <h1 className="page-title">Complete Your Profile</h1>
+      <h1 className="page-title">Complete your profile</h1>
       <p style={{ color: "var(--muted)", marginBottom: 24, fontSize: 14 }}>Tell us about your vehicle and delivery area</p>
 
       <div className="field">
@@ -65,7 +65,7 @@ export function SetupPage() {
       {error && <p className="error-text">{error}</p>}
 
       <button className="btn btn-primary btn-block" onClick={submit} disabled={saving || !valid}>
-        {saving ? "Saving…" : "Complete Setup"}
+        {saving ? "Saving…" : "Complete setup"}
       </button>
     </div>
   );

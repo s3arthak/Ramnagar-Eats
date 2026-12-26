@@ -171,7 +171,7 @@ export function DeliveryPage() {
         {status === "DELIVERED" && (
           <div className="card" style={{ textAlign: "center", background: "#dcfce7" }}>
             <CheckCircle2 size={36} color="var(--green-500)" style={{ margin: "0 auto 8px" }} />
-            <p style={{ fontWeight: 900, fontSize: 16 }}>Delivery Complete! 🎉</p>
+            <p style={{ fontWeight: 900, fontSize: 16 }}>Delivery complete</p>
           </div>
         )}
       </div>
