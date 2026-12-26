@@ -82,7 +82,7 @@ export function LandingPage() {
             <span> from your phone.</span>
           </h1>
           <p className="landing-subtitle">
-            Install the app to accept nearby deliveries and track your route.
+            Install the app to deliver orders.
           </p>
           <div className="landing-actions">
             <button type="button" className="landing-install-btn" onClick={() => void install()} disabled={installing}>

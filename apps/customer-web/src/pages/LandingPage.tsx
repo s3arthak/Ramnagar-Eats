@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, Clock, Download, Leaf, Share, Smartphone, Star } from "lucide-react";
+import { Download, Share } from "lucide-react";
 import { isIosDevice, isStandaloneApp } from "../lib/install";
 import "../landing.css";
 
@@ -84,18 +84,8 @@ export function LandingPage() {
             <span>Ramnagar <b>Eats</b></span>
           </div>
           <h1 id="landing-title">
-            Order food you love
-            <span> in minutes.</span>
+            Order food at your doorstep.
           </h1>
-          <p className="landing-subtitle">
-            From local kitchens in Ramnagar. Fast delivery, live tracking, great offers.
-          </p>
-          <div className="landing-features">
-            <span><Clock size={15} /> Fast delivery</span>
-            <span><Leaf size={15} /> Local kitchens</span>
-            <span><Bell size={15} /> Offers</span>
-            <span><Star size={15} /> Top rated</span>
-          </div>
           <div className="landing-actions">
             <button type="button" className="landing-install-btn" onClick={() => void install()} disabled={installing}>
               <Download size={18} /> {installing ? "Installing…" : promptEvent ? "Install app" : "How to install"}
@@ -104,9 +94,6 @@ export function LandingPage() {
               {showSteps ? "Hide steps" : "Install steps"}
             </button>
           </div>
-          <p className="landing-note">
-            Install to order. Ordering happens in the app.
-          </p>
         </div>
 
         <div className="landing-phone" aria-hidden="true">
@@ -118,15 +105,8 @@ export function LandingPage() {
                 <span>Ramnagar Eats</span>
               </div>
               <div className="landing-phone-card">
-                <strong>Hot food near you</strong>
-                <small>Ready in 25 min</small>
-              </div>
-              <div className="landing-phone-card landing-phone-card--accent">
-                <strong>Live tracking</strong>
-                <small>Track every step</small>
-              </div>
-              <div className="landing-phone-chip">
-                <Smartphone size={14} /> Add to Home Screen
+                <strong>Ramnagar Eats</strong>
+                <small>Order food at your doorstep</small>
               </div>
             </div>
           </div>

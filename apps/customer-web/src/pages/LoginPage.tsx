@@ -229,12 +229,7 @@ export function LoginPage() {
             <br />
             <i>brought to your door.</i>
           </h1>
-          <p>Browse the best kitchens near you, order in a few taps, and follow your order status from stove to doorstep.</p>
-          <ul className="auth-perks">
-            <li><span className="perk-icon">✦</span> Sign in with Google or email in seconds</li>
-            <li><span className="perk-icon">★</span> Clear order-status updates from kitchen to door</li>
-            <li><span className="perk-icon">✦</span> Saved addresses, one-tap checkout</li>
-          </ul>
+          <p>Order food at your doorstep.</p>
         </div>
       </section>
       <section className="auth-form">

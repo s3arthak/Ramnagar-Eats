@@ -82,7 +82,7 @@ export function LandingPage() {
             <span> from your phone.</span>
           </h1>
           <p className="landing-subtitle">
-            Install the app to receive orders, update your menu, and track deliveries in real time.
+            Install the app to manage your restaurant.
           </p>
           <div className="landing-actions">
             <button type="button" className="landing-install-btn" onClick={() => void install()} disabled={installing}>

@@ -141,7 +141,7 @@ export function LoginPage() {
           <br />
           with ease.
         </h1>
-        <p>Manage your menu, accept orders, and keep your kitchen running.</p>
+        <p>Sign in to manage your restaurant.</p>
       </section>
       <section className="login-form">
         <div>
