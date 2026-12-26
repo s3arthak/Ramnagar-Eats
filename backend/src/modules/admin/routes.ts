@@ -5,6 +5,7 @@ import { config } from "../../config.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Banner } from "../../models/Banner.js";
 import { Coupon } from "../../models/Coupon.js";
+import { NotificationAudit } from "../../models/NotificationAudit.js";
 import { Order, ORDER_STATUSES } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
@@ -345,6 +346,39 @@ const notificationSendSchema = z.object({
   tag: z.string().trim().max(120).optional(),
   test: z.boolean().optional().default(false),
 });
+
+router.get(
+  "/notifications/audit",
+  asyncHandler(async (_request, response) => {
+    const audits = await NotificationAudit.find().sort({ createdAt: -1 }).limit(30).lean();
+    const senderIds = [...new Set(audits.map((audit) => audit.sentBy.toString()))];
+    const senders = await User.find({ _id: { $in: senderIds } }).select("name email").lean();
+    const senderById = new Map(senders.map((sender) => [sender._id.toString(), sender]));
+    return ok(response, {
+      audits: audits.map((audit) => {
+        const sender = senderById.get(audit.sentBy.toString());
+        return {
+          id: audit._id.toString(),
+          sentBy: {
+            id: audit.sentBy.toString(),
+            name: sender?.name ?? "Admin",
+            email: sender?.email ?? "",
+          },
+          type: audit.type,
+          title: audit.title,
+          body: audit.body,
+          url: audit.url,
+          test: audit.test,
+          targeted: audit.targeted,
+          sent: audit.sent,
+          failed: audit.failed,
+          removed: audit.removed,
+          createdAt: audit.createdAt,
+        };
+      }),
+    });
+  }),
+);
 
 router.post(
   "/notifications/send",

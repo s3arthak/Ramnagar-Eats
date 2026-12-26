@@ -20,7 +20,7 @@ export function NotificationSettings() {
   const { push: toast } = useToast();
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [status, setStatus] = useState<PushStatus | null>(null);
-  const [promotions, setPromotions] = useState(false);
+  const [promotions, setPromotions] = useState(true);
   const [busy, setBusy] = useState<"" | "enable" | "disable" | "pref">("");
   const [error, setError] = useState("");
 
@@ -35,7 +35,11 @@ export function NotificationSettings() {
     void refresh();
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    window.addEventListener("push-status-changed", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("push-status-changed", onFocus);
+    };
   }, [refresh]);
 
   async function enable() {
@@ -117,7 +121,7 @@ export function NotificationSettings() {
       ) : (
         <div className="notification-device-row">
           <p className="notification-copy">
-            Get order status updates on this device. We only ask for browser permission after you tap the button.
+            Notifications turn on automatically on your first tap. If your browser shows a permission prompt, choose Allow — or tap below.
           </p>
           <Button type="button" loading={busy === "enable"} disabled={busy !== ""} onClick={() => void enable()}>
             <Bell size={15} /> Enable notifications
@@ -134,7 +138,7 @@ export function NotificationSettings() {
         />
         <span>
           <strong><Megaphone size={14} aria-hidden="true" /> Offers and promotions</strong>
-          <small>Off by default. Order updates are separate and are not controlled by this switch.</small>
+          <small>On by default. You can turn offers off anytime. Order updates are separate.</small>
         </span>
       </label>
 

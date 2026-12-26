@@ -1358,7 +1358,7 @@ async function main() {
     const spoofRow = await PushToken.findOne({ token: "fcm-test-token-spoof-owner-0003" }).lean();
     check("token registration ignores a client-supplied user id", spoofReg.status === 200 && spoofRow?.userId.toString() === pushCustomer.body.user.id);
     const statusA = await request(base, "/api/v1/push/status", {}, pushToken);
-    check("push status reports registered devices and preferences", statusA.status === 200 && statusA.body.tokenCount === 3 && statusA.body.registered === true && statusA.body.preferences.promotions === false, JSON.stringify(statusA.body));
+    check("push status reports registered devices and preferences", statusA.status === 200 && statusA.body.tokenCount === 3 && statusA.body.registered === true && statusA.body.preferences.promotions === true, JSON.stringify(statusA.body));
     const duplicateCount = await PushToken.countDocuments({ token: "fcm-test-token-customer-device-a-0001" });
     check("repeat registration does not create duplicate records", duplicateCount === 1);
 
@@ -1372,13 +1372,13 @@ async function main() {
     check("push status drops after token removal", afterDelete.status === 200 && afterDelete.body.tokenCount === 2);
 
     const prefsDefault = await request(base, "/api/v1/push/preferences", {}, pushToken);
-    check("promotional preference defaults to off", prefsDefault.status === 200 && prefsDefault.body.preferences.promotions === false);
+    check("promotional preference defaults to on", prefsDefault.status === 200 && prefsDefault.body.preferences.promotions === true);
     const prefsOn = await request(base, "/api/v1/push/preferences", { method: "PATCH", body: JSON.stringify({ promotions: true }) }, pushToken);
     check("customer can turn promotional notifications on", prefsOn.status === 200 && prefsOn.body.preferences.promotions === true);
     const prefsBad = await request(base, "/api/v1/push/preferences", { method: "PATCH", body: JSON.stringify({ promotions: "yes" }) }, pushToken);
     check("invalid preference values are rejected", prefsBad.status === 400 && prefsBad.body.code === "VALIDATION_ERROR");
     const otherPrefs = await request(base, "/api/v1/push/preferences", {}, otherToken);
-    check("preferences are scoped to the signed-in customer", otherPrefs.status === 200 && otherPrefs.body.preferences.promotions === false);
+    check("preferences are scoped to the signed-in customer", otherPrefs.status === 200 && otherPrefs.body.preferences.promotions === true);
 
     const customerSend = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hi", body: "Test", type: "ANNOUNCEMENT" }) }, pushToken);
     check("non-admin cannot send notifications", customerSend.status === 403);

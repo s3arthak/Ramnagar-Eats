@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { signOut } from "firebase/auth";
 import { api, ApiError, getToken, setToken, setUnauthorizedHandler } from "../lib/api";
 import { getFirebaseAuth } from "../lib/firebase";
-import { startForegroundPushListener, syncPushToken, unregisterPushForSignOut } from "../lib/push";
+import { autoEnablePushOnFirstInteraction, startForegroundPushListener, syncPushToken, unregisterPushForSignOut } from "../lib/push";
 import { disconnectSocket } from "../lib/socket";
 import type { User } from "../lib/types";
 
@@ -89,6 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     startForegroundPushListener();
     void syncPushToken();
+    // Default-on notifications: ask/register on the first tap after sign-in.
+    return autoEnablePushOnFirstInteraction();
   }, [userId]);
 
   const verifyOtp = async (email: string, code: string) => {

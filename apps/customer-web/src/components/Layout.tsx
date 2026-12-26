@@ -8,7 +8,7 @@ import { useLocation } from "../context/LocationContext";
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const { itemCount, setDrawerOpen } = useCart();
-  const { place } = useLocation();
+  const { place, hasSavedAddress } = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -19,13 +19,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <img className="brand-logo" src="/logo-mark.svg" alt="" width="40" height="40" />
           <span className="brand-name">Ramnagar <b>Eats</b></span>
         </Link>
-        <div className="location-button" aria-label={`Delivery area: ${place.label}`}>
+        <Link className="location-button" to="/addresses" aria-label={`Delivery address: ${place.label}`}>
           <MapPin size={17} />
           <span>
-            <small>DELIVERING IN</small>
+            <small>{hasSavedAddress ? "DELIVERING TO" : "DELIVERING IN"}</small>
             {place.label}
           </span>
-        </div>
+        </Link>
         <div className="header-actions">
           <button className="search-icon mobile-search" onClick={() => navigate("/restaurants")} aria-label="Search restaurants">
             <Search size={19} />

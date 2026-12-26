@@ -7,8 +7,8 @@ export type RiderApproval = "PENDING" | "APPROVED" | "REJECTED";
 
 const notificationPrefsSchema = new Schema(
   {
-    // Promotional notifications are opt-in only (Plan 14).
-    promotions: { type: Boolean, default: false },
+    // Promotional notifications are on by default; customers can opt out in Profile.
+    promotions: { type: Boolean, default: true },
   },
   { _id: false },
 );
@@ -29,7 +29,7 @@ const userSchema = new Schema(
     emailVerified: { type: Boolean, default: false },
     googleId: { type: String, trim: true },
     firebaseUid: { type: String, trim: true },
-    notificationPrefs: { type: notificationPrefsSchema, default: () => ({ promotions: false }) },
+    notificationPrefs: { type: notificationPrefsSchema, default: () => ({ promotions: true }) },
     avatar: String,
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ["CUSTOMER", "RESTAURANT", "ADMIN", "RIDER"], default: "CUSTOMER", required: true },

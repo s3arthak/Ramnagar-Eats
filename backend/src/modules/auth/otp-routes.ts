@@ -6,7 +6,6 @@ import { isProduction } from "../../config.js";
 import { signAccessToken } from "../../middleware/auth.js";
 import { User, type UserRole } from "../../models/User.js";
 import { resolveCustomerIdentity } from "../../services/customer-identity.js";
-import { emailService } from "../../services/email.js";
 import { verifyFirebaseIdToken } from "../../services/firebase.js";
 import { devCodeStore, otpErrors, sendOtpEmail, verifyOtp } from "../../services/otp.js";
 import { ApiError, badRequest, conflict, notFound, ok } from "../../utils/errors.js";
@@ -109,8 +108,12 @@ router.post(
       let user: InstanceType<typeof User> | null = null;
       if (parsed.data.role) {
         // Role explicitly provided (e.g. cross-role tests, restaurant/rider apps):
-        // match by email + role strictly.
+        // match by email + role strictly. Restaurant sign-in also accepts an
+        // ADMIN account so the owner can reach /admin with normal email OTP.
         user = await User.findOne({ email, role: parsed.data.role });
+        if (!user && parsed.data.role === "RESTAURANT") {
+          user = await User.findOne({ email, role: "ADMIN" });
+        }
       } else {
         // No role sent (customer-web default): find any user with this email.
         // This lets ADMIN / RESTAURANT / RIDER users sign in through any portal
@@ -177,7 +180,6 @@ router.post(
         }
         throw createError;
       }
-      void emailService.sendWelcome(email, user.name).catch(() => undefined);
       return ok(response, { token: signAccessToken(user.id, user.role), user: publicUser(user), message: "Account created" }, 201);
     } catch (error) {
       next(error);
@@ -356,30 +358,6 @@ router.get(
       const tokens = await exchangeGoogleCode(code);
       const profile = await fetchGoogleProfile(tokens.access_token);
       return await handleGoogleProfile(profile, app, response);
-    } catch (error) {
-      next(error);
-    }
-  },
-);
-
-// Instant admin login — skips OTP entirely.
-// The admin email is baked into the seed and is the platform owner.
-// Available in ALL environments (dev + production) so the admin can
-// sign in from the restaurant-web login page without waiting for OTP.
-const ADMIN_EMAIL = "ramnagareats@admin.com";
-
-router.post(
-  "/admin-login",
-  async (request, response, next) => {
-    try {
-      const parsed = sendOtpSchema.safeParse(request.body);
-      if (!parsed.success) throw badRequest("Enter a valid email", "VALIDATION_ERROR");
-      if (parsed.data.email !== ADMIN_EMAIL) {
-        throw badRequest("Admin login is only available for the platform admin", "FORBIDDEN");
-      }
-      const user = await User.findOne({ email: parsed.data.email, role: "ADMIN" });
-      if (!user) throw notFound("Admin account not found. Run the seed script first.", "ACCOUNT_NOT_FOUND");
-      return ok(response, { token: signAccessToken(user.id, user.role), user: publicUser(user) });
     } catch (error) {
       next(error);
     }

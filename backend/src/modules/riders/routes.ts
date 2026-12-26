@@ -6,9 +6,11 @@ import { User, type RiderStatus } from "../../models/User.js";
 import { Order, type OrderStatus } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { sendPushToUser } from "../../services/push.js";
+import { emailService } from "../../services/email.js";
 import { assertTransition, RIDER_TRANSITIONS } from "../../services/order-status.js";
 import { emitOrder, emitToUser, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
+import { deliveredEmailDetails } from "../../utils/order-email.js";
 import { haversineKm } from "../../utils/geo.js";
 import { ApiError, asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 import { normalizePhone } from "../../utils/phone.js";
@@ -416,6 +418,12 @@ router.post(
       emitToUser(order.customerId.toString(), "order:updated", { order: orderDto(order) });
     } catch {
       /* sockets not initialized */
+    }
+
+    // Receipt email with items, bill and address — only sent on delivery.
+    const deliveredCustomer = await User.findById(order.customerId).select("email name");
+    if (deliveredCustomer?.email) {
+      void emailService.sendOrderDelivered(deliveredCustomer.email, deliveredEmailDetails(order, deliveredCustomer.name)).catch(() => undefined);
     }
 
     void sendPushToUser(order.customerId.toString(), {

@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
 import { config } from "../../config.js";
-import { emailService } from "../../services/email.js";
 import { sendPushToUser } from "../../services/push.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Address } from "../../models/Address.js";
@@ -164,11 +163,6 @@ router.post(
       await Coupon.updateOne({ code: appliedCoupon }, { $inc: { usedCount: 1 }, $push: { usedByUserIds: userId } });
     }
 
-    // Transactional email — failures must never fail the order.
-    const customer = await User.findById(userId).select("email name");
-    if (customer?.email) {
-      void emailService.sendOrderConfirmation(customer.email, { orderNumber, restaurantName: restaurant.name, total, orderId: order.id.toString() }).catch(() => undefined);
-    }
     // Push notification to the restaurant owner (fire-and-forget).
     if (restaurant.ownerId) {
       void sendPushToUser(restaurant.ownerId.toString(), {
@@ -229,10 +223,6 @@ router.patch(
     order.status = "CANCELLED";
     order.statusHistory.push({ status: "CANCELLED", at: new Date() });
     await order.save();
-    const canceller = await User.findById(order.customerId).select("email");
-    if (canceller?.email) {
-      void emailService.sendOrderCancelled(canceller.email, { orderNumber: order.orderNumber, orderId: order.id.toString() }).catch(() => undefined);
-    }
     try {
       emitOrder(getIo(), order, "order:updated");
     } catch {

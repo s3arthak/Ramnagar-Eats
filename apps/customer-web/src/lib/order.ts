@@ -4,27 +4,35 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
   PLACED: "Order placed",
   CONFIRMED: "Restaurant confirmed",
   PREPARING: "Food preparing",
-  READY: "Ready for pickup",
-  RIDER_ASSIGNED: "Rider assigned",
-  RIDER_ACCEPTED: "Rider on the way to restaurant",
-  PICKED_UP: "Picked up by rider",
+  READY: "Food preparing",
+  RIDER_ASSIGNED: "Food preparing",
+  RIDER_ACCEPTED: "Rider on the way",
+  PICKED_UP: "Out for delivery",
   OUT_FOR_DELIVERY: "Out for delivery",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
   DELIVERY_FAILED: "Delivery failed",
 };
 
-export const TIMELINE: OrderStatus[] = ["PLACED", "CONFIRMED", "PREPARING", "READY", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"];
+export const TIMELINE: OrderStatus[] = ["PLACED", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+/** Map any backend status to the simplified customer-facing stage. */
+export function timelineStage(status: OrderStatus): OrderStatus {
+  if (status === "READY" || status === "RIDER_ASSIGNED") return "PREPARING";
+  if (status === "PICKED_UP" || status === "OUT_FOR_DELIVERY") return "OUT_FOR_DELIVERY";
+  if (status === "RIDER_ACCEPTED") return "PREPARING";
+  return status;
+}
 
 /** Short labels used on the order-status header and success screens. */
 export const STATUS_SHORT: Record<OrderStatus, string> = {
   PLACED: "Order placed",
   CONFIRMED: "Confirmed",
   PREPARING: "Preparing",
-  READY: "Ready",
-  RIDER_ASSIGNED: "Rider assigned",
+  READY: "Preparing",
+  RIDER_ASSIGNED: "Preparing",
   RIDER_ACCEPTED: "Rider coming",
-  PICKED_UP: "Picked up",
+  PICKED_UP: "On the way",
   OUT_FOR_DELIVERY: "On the way",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
@@ -39,7 +47,7 @@ export function statusTone(status: OrderStatus): string {
 }
 
 export function isActive(status: OrderStatus): boolean {
-  return status !== "DELIVERED" && status !== "CANCELLED";
+  return status !== "DELIVERED" && status !== "CANCELLED" && status !== "DELIVERY_FAILED";
 }
 
 export function isCancelable(status: OrderStatus): boolean {

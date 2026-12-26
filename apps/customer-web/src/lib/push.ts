@@ -11,7 +11,6 @@ import { deleteToken, getToken, onMessage } from "firebase/messaging";
 import { api } from "./api";
 import {
   firebaseVapidKey,
-  getFirebaseAuth,
   getFirebaseMessaging,
   isFirebaseConfigured,
   isFirebaseMessagingSupported,
@@ -67,6 +66,16 @@ export async function getPushSupport(): Promise<PushSupport> {
   if (!isFirebaseConfigured || !firebaseVapidKey) {
     return { supported: false, reason: "Notifications are not set up on this site yet.", permission };
   }
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const isIos = /iphone|ipad|ipod/i.test(ua) || (ua.includes("Macintosh") && (navigator.maxTouchPoints ?? 0) > 1);
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (isIos && !iosStandalone && typeof window !== "undefined" && !window.matchMedia("(display-mode: standalone)").matches) {
+    return {
+      supported: false,
+      reason: "On iPhone and iPad, notifications work only in the installed app. Tap Share → Add to Home Screen, then open Ramnagar Eats from the home screen.",
+      permission,
+    };
+  }
   if (permission === "unsupported" || !(await isFirebaseMessagingSupported())) {
     return { supported: false, reason: "This browser does not support push notifications.", permission };
   }
@@ -83,7 +92,13 @@ export async function getPushSupport(): Promise<PushSupport> {
   }
   const registration = await getSWRegistration();
   if (!registration) {
-    return { supported: false, reason: "Open the installed app over HTTPS to enable notifications.", permission };
+    return {
+      supported: false,
+      reason: import.meta.env.PROD
+        ? "Open the installed app over HTTPS to enable notifications."
+        : "Notifications work in the installed production app. This local preview does not register the service worker.",
+      permission,
+    };
   }
   return { supported: true, reason: "", permission };
 }
@@ -108,23 +123,37 @@ async function registerToken(token: string) {
     userAgent: navigator.userAgent.slice(0, 300),
   });
   localStorage.setItem(TOKEN_KEY, token);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("push-status-changed"));
 }
 
-/** Ask permission and register this device after a user taps Enable. */
+/**
+ * Ask permission and register this device. Call directly from a tap/click so the
+ * browser permission prompt runs while the user gesture is still active.
+ */
 export async function enablePushNotifications(): Promise<{ ok: boolean; reason?: string }> {
-  const support = await getPushSupport();
-  if (!support.supported) return { ok: false, reason: support.reason };
+  if (!isFirebaseConfigured || !firebaseVapidKey) {
+    return { ok: false, reason: "Notifications are not set up on this site yet." };
+  }
+  if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    const support = await getPushSupport();
+    return { ok: false, reason: support.reason || "This browser does not support push notifications." };
+  }
 
-  const permission = await Notification.requestPermission();
+  // Request permission BEFORE any network await so the prompt stays tied to the tap.
+  let permission = currentPermission();
+  if (permission === "default") permission = await Notification.requestPermission();
   if (permission !== "granted") {
     return {
       ok: false,
       reason:
         permission === "denied"
           ? "Notifications are blocked by your browser. To turn them on, open your browser site settings for this site."
-          : "Notification permission was not granted.",
+          : "Notification permission was not granted. Tap Enable notifications and choose Allow.",
     };
   }
+
+  const support = await getPushSupport();
+  if (!support.supported) return { ok: false, reason: support.reason };
 
   const registration = await getSWRegistration();
   const messaging = await getFirebaseMessaging();
@@ -149,7 +178,6 @@ export async function enablePushNotifications(): Promise<{ ok: boolean; reason?:
 export async function syncPushToken(): Promise<boolean> {
   if (currentPermission() !== "granted") return false;
   if (!isFirebaseConfigured || !firebaseVapidKey) return false;
-  if (!getFirebaseAuth()?.currentUser) return false;
 
   try {
     const registration = await getSWRegistration();
@@ -165,6 +193,29 @@ export async function syncPushToken(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Notifications are ON by default: if browser permission has not been decided yet,
+ * ask and register on the first tap/keypress after sign-in. Returns a cleanup fn.
+ */
+export function autoEnablePushOnFirstInteraction(): () => void {
+  if (typeof window === "undefined" || currentPermission() !== "default") return () => undefined;
+  const trigger = () => {
+    cleanup();
+    void enablePushNotifications().then((result) => {
+      if (!result.ok) console.debug("[push] Auto-enable skipped:", result.reason);
+    });
+  };
+  const cleanup = () => {
+    window.removeEventListener("pointerdown", trigger, true);
+    window.removeEventListener("keydown", trigger, true);
+    window.removeEventListener("touchstart", trigger, true);
+  };
+  window.addEventListener("pointerdown", trigger, true);
+  window.addEventListener("keydown", trigger, true);
+  window.addEventListener("touchstart", trigger, true);
+  return cleanup;
 }
 
 async function removeTokenEverywhere() {

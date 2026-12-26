@@ -105,7 +105,8 @@ export async function sendPushToUser(
   const type = payload.type ?? "ORDER_UPDATE";
   if (type === "PROMOTION" && !options.ignorePreferences) {
     const user = await User.findById(userId).select("notificationPrefs").lean();
-    if (!user?.notificationPrefs?.promotions) return { targeted: 0, sent: 0, failed: 0, removed: 0 };
+    // Promotions are enabled by default; only an explicit opt-out blocks them.
+    if (user?.notificationPrefs?.promotions === false) return { targeted: 0, sent: 0, failed: 0, removed: 0 };
   }
 
   const tokens = await PushToken.find({ userId }).select("token").lean();
@@ -118,7 +119,7 @@ export async function sendPushToCustomers(payload: PushPayload): Promise<PushSen
 
   const type = payload.type ?? "ANNOUNCEMENT";
   const userFilter: Record<string, unknown> = { role: "CUSTOMER" };
-  if (type === "PROMOTION") userFilter["notificationPrefs.promotions"] = true;
+  if (type === "PROMOTION") userFilter["notificationPrefs.promotions"] = { $ne: false };
 
   const userIds = await User.find(userFilter).distinct("_id");
   if (userIds.length === 0) return { targeted: 0, sent: 0, failed: 0, removed: 0, recipients: 0 };

@@ -10,6 +10,7 @@ import { assertTransition, RESTAURANT_TRANSITIONS } from "../../services/order-s
 import { assignRiderToOrder } from "../../services/rider-assignment.js";
 import { emitOrder, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
+import { deliveredEmailDetails } from "../../utils/order-email.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
@@ -61,9 +62,12 @@ router.patch(
     order.status = parsed.data.status as OrderStatus;
     order.statusHistory.push({ status: order.status, at: new Date() });
     await order.save();
-    const customer = await User.findById(order.customerId).select("email name");
-    if (customer?.email) {
-      void emailService.sendOrderStatus(customer.email, { orderNumber: order.orderNumber, orderId: order.id.toString(), status: order.status }).catch(() => undefined);
+    // Only the final delivered email is sent to customers (no status spam).
+    if (order.status === "DELIVERED") {
+      const customer = await User.findById(order.customerId).select("email name");
+      if (customer?.email) {
+        void emailService.sendOrderDelivered(customer.email, deliveredEmailDetails(order, customer.name)).catch(() => undefined);
+      }
     }
     // Push notification to the customer (fire-and-forget).
     void sendPushToUser(order.customerId.toString(), {

@@ -248,7 +248,7 @@ export function LoginPage() {
             <p className="eyebrow auth-eyebrow">ALMOST THERE</p>
             <h2 className="auth-title">Tell us who you are</h2>
             <p className="auth-copy">
-              Your email <strong>{email}</strong> is verified. Add your details to finish — then next time it&apos;s one code on your mobile.
+              Your email <strong>{email}</strong> is verified. Add your details to finish — next time you sign in with one code.
             </p>
             <Input label="Your name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Priya Sharma" autoComplete="name" required />
             <Input label="Phone number (optional)" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="9876543210" autoComplete="tel" inputMode="tel" />

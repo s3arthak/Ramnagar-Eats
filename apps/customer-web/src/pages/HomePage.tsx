@@ -71,13 +71,13 @@ export function HomePage() {
         <div className="hero-bg-orb hero-orb-3" aria-hidden="true"></div>
         <div className="home-hero-inner">
           <div className="home-hero-top">
-            <div className="home-loc">
+            <Link className="home-loc" to="/addresses" aria-label={`Delivery address: ${place.label}`}>
               <span className="home-loc-label">
                 <MapPin size={20} />
                 <span className="home-loc-text">{place.label}</span>
               </span>
               {place.pincode && <small className="home-loc-pincode">{place.pincode}</small>}
-            </div>
+            </Link>
           </div>
           <h1 className="home-hero-title">
             <span className="home-hero-title-line">What's cooking</span>

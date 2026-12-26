@@ -1,5 +1,7 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { z } from "zod";
+import { config } from "../../config.js";
 import { authenticate, type AuthRequest } from "../../middleware/auth.js";
 import { PushToken } from "../../models/PushToken.js";
 import { User } from "../../models/User.js";
@@ -7,6 +9,16 @@ import { isPushEnabled } from "../../services/push.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
+
+// Device-token registration is authenticated; limit floods per IP as well.
+const tokenLimiter = rateLimit({
+  windowMs: 10 * 60_000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skip: () => config.env === "test",
+  message: { success: false, message: "Too many device token requests, please wait", code: "RATE_LIMITED" },
+});
 
 const tokenBodySchema = z.object({
   token: z.string().trim().min(20, "Invalid device token").max(4096),
@@ -22,6 +34,7 @@ router.get("/config", (_request, response) => {
 /** Register or refresh the caller's own FCM token. */
 router.post(
   "/tokens",
+  tokenLimiter,
   authenticate,
   asyncHandler(async (request: AuthRequest, response) => {
     const parsed = tokenBodySchema.safeParse(request.body);
@@ -47,6 +60,7 @@ router.post(
 /** Remove the caller's own FCM token (sign-out or notifications disabled). */
 router.delete(
   "/tokens",
+  tokenLimiter,
   authenticate,
   asyncHandler(async (request: AuthRequest, response) => {
     const parsed = z.object({ token: z.string().trim().min(20).max(4096) }).safeParse(request.body);
@@ -70,7 +84,8 @@ router.get(
       enabled: isPushEnabled(),
       tokenCount,
       registered: tokenCount > 0,
-      preferences: { promotions: Boolean(user?.notificationPrefs?.promotions) },
+      // Promotions default to on when the field is missing on older accounts.
+      preferences: { promotions: user?.notificationPrefs?.promotions !== false },
     });
   }),
 );
@@ -82,7 +97,7 @@ router.get(
   asyncHandler(async (request: AuthRequest, response) => {
     const user = await User.findById(request.user!.id).select("notificationPrefs").lean();
     if (!user) throw notFound("User not found", "USER_NOT_FOUND");
-    return ok(response, { preferences: { promotions: Boolean(user.notificationPrefs?.promotions) } });
+    return ok(response, { preferences: { promotions: user.notificationPrefs?.promotions !== false } });
   }),
 );
 

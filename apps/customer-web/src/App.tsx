@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 // CSS order matters: shared/ui styles first, then the customer-app Swiggy token
 // override LAST so its :root variables win the cascade.
 import "./App.css";
@@ -19,6 +19,8 @@ import { CartDrawer } from "./components/CartDrawer";
 import { RequireAuth } from "./components/RequireAuth";
 import { InstallPrompt } from "./components/InstallPrompt";
 import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
+import { LandingPage } from "./pages/LandingPage";
+import { isStandaloneApp } from "./lib/install";
 
 // Routes are code-split so the initial bundle stays small on mobile connections
 // — each chunk loads on first navigation to that page.
@@ -46,9 +48,21 @@ function PageFallback() {
   );
 }
 
+function ScrollToTop() {
+  const location = useLocation();
+  useEffect(() => {
+    if (typeof window !== "undefined" && "scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+  }, [location.pathname, location.search]);
+  return null;
+}
+
 function Shell() {
   return (
     <>
+      <ScrollToTop />
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route
@@ -155,17 +169,22 @@ function Shell() {
 }
 
 export default function App() {
+  const showLanding = import.meta.env.PROD && !isStandaloneApp();
   return (
     <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <LocationProvider>
-            <CartProvider>
-              <Shell />
-            </CartProvider>
-          </LocationProvider>
-        </AuthProvider>
-      </ToastProvider>
+      {showLanding ? (
+        <LandingPage />
+      ) : (
+        <ToastProvider>
+          <AuthProvider>
+            <LocationProvider>
+              <CartProvider>
+                <Shell />
+              </CartProvider>
+            </LocationProvider>
+          </AuthProvider>
+        </ToastProvider>
+      )}
     </BrowserRouter>
   );
 }

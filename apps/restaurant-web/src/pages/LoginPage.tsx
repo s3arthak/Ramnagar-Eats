@@ -6,12 +6,10 @@ import { useToast } from "../context/ToastContext";
 import { api, API_BASE } from "../lib/api";
 import { GoogleIcon } from "../components/GoogleIcon";
 
-const ADMIN_EMAIL = "ramnagareats@admin.com";
-
 type Stage = "choose" | "email" | "code" | "details";
 
 export function LoginPage() {
-  const { user, verifyOtp, register, setSession } = useAuth();
+  const { user, verifyOtp, register } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
 
@@ -61,19 +59,6 @@ export function LoginPage() {
     setMessage("");
     setSubmitting(true);
     try {
-      // Admin email: skip OTP entirely — go straight to admin dashboard.
-      // If the admin-login endpoint is unavailable (e.g. production), fall through to normal OTP.
-      if (email.trim().toLowerCase() === ADMIN_EMAIL) {
-        try {
-          const data = await api.post<{ token: string; user: { id: string; name: string; email: string; role: string } }>('/auth/admin-login', { email: email.trim() });
-          setSession(data.token, data.user as any);
-          push("Signed in as admin", { tone: "success" });
-          land(data.user.role);
-          return;
-        } catch {
-          // Endpoint not available — fall through to normal OTP flow
-        }
-      }
       await api.post("/auth/send-otp", { email: email.trim() });
       setStage("code");
       setCode("");

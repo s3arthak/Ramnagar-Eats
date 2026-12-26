@@ -7,9 +7,12 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 
+import { existsSync } from "node:fs";
+const PLAYWRIGHT_CHROME = "/home/sarthakop/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome";
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
-const CUSTOMER_URL = "http://localhost:3000";
-const RESTAURANT_URL = "http://localhost:3001";
+const BROWSER_PATH = process.env.BROWSER_PATH || (existsSync(PLAYWRIGHT_CHROME) ? PLAYWRIGHT_CHROME : EDGE);
+const CUSTOMER_URL = process.env.CUSTOMER_URL || "http://localhost:3000";
+const RESTAURANT_URL = process.env.RESTAURANT_URL || "http://localhost:3001";
 const SHOTS = "data/screens";
 mkdirSync(SHOTS, { recursive: true });
 
@@ -27,7 +30,7 @@ const ok = (name, condition, detail = "") => {
   }
 };
 
-const browser = await chromium.launch({ executablePath: EDGE, headless: true });
+const browser = await chromium.launch({ executablePath: BROWSER_PATH, headless: true });
 const customer = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const restaurant = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -103,7 +106,7 @@ async function devOtp(email) {
  */
 async function setupOnlineRider() {
   const email = `walker-rider-${Date.now()}@ramnagareats.test`;
-  const phone = "+919800000123";
+  const phone = `+91${String(Math.floor(1000000000 + Math.random() * 8999999999)).slice(0, 10)}`;
   await api("/auth/send-otp", { method: "POST", body: { email } });
   const verified = await api("/auth/verify-otp", { method: "POST", body: { email, code: await devOtp(email), role: "RIDER" } });
   const registered = await api("/auth/register", { method: "POST", body: { email, name: "Walker Rider", phone, role: "RIDER", regToken: verified.body.regToken } });
@@ -112,7 +115,7 @@ async function setupOnlineRider() {
 
   // Approval is an admin action (the rider panel can't self-approve).
   await api("/auth/send-otp", { method: "POST", body: { email: ADMIN_EMAIL } });
-  const adminVerified = await api("/auth/verify-otp", { method: "POST", body: { email: ADMIN_EMAIL, code: await devOtp(ADMIN_EMAIL) } });
+  const adminVerified = await api("/auth/verify-otp", { method: "POST", body: { email: ADMIN_EMAIL, code: await devOtp(ADMIN_EMAIL), role: "ADMIN" } });
   const approval = await api(`/admin/riders/${setup.body.user.id}`, { method: "PATCH", body: { riderApproval: "APPROVED" }, token: adminVerified.body.token });
   const online = await api("/riders/status", { method: "POST", body: { status: "ONLINE" }, token: riderToken });
   // Auto-assignment uses approved + online + free state; no GPS upload is needed.
@@ -359,18 +362,17 @@ try {
   ok("restaurant order tile shows customer phone for calling", (await restaurant.locator(".order-tile").filter({ hasText: orderNumber }).locator(".order-tile-call").count()) >= 1);
   await shot(restaurant, "r2-new-order");
 
-  console.log("\n[Customer] Track order with live route map");
+  console.log("\n[Customer] Track order status");
   await customer.click(".success-actions .confirm");
-  await waitFor(customer, ".tracking-map .leaflet-tile", 20000, "route map tiles");
+  await waitFor(customer, ".timeline", 20000, "order status timeline");
   // The tracking route carries the order id the rider endpoints need.
   orderId = customer.url().split("/orders/")[1]?.split(/[/?#]/)[0] ?? "";
   ok("tracking page carries the order id", Boolean(orderId), customer.url());
-  ok("tracking page shows live route map", (await customer.locator(".tracking-map .leaflet-tile").count()) > 0);
-  ok("route map shows restaurant + home markers", (await customer.locator(".tracking-map .leaflet-marker-icon").count()) >= 2);
-  ok("dynamic ETA badge shown", (await text(customer, ".route-eta-badge")).includes("Arriving"));
+  ok("order status timeline renders", (await customer.locator(".timeline li").count()) >= 4);
+  ok("order status shows current status", (await text(customer, ".status--lg")) === "Order placed");
   const helpButtons = await customer.locator(".order-help-btn").count();
-  ok("call + directions buttons on tracking page", helpButtons >= 2 && (await customer.locator(".order-help-btn[href^='tel:']").count()) >= 1);
-  await shot(customer, "7b-route-map");
+  ok("help actions on tracking page", helpButtons >= 1 && (await customer.locator(".order-help-btn[href^='tel:']").count()) >= 1);
+  await shot(customer, "7b-order-status");
   await customer.goto(CUSTOMER_URL, { waitUntil: "domcontentloaded" });
   await waitFor(customer, ".footer", 10000, "footer");
   ok("site footer renders with links", (await customer.locator(".footer-links a").count()) >= 3);
@@ -418,7 +420,7 @@ try {
   const flow = [
     ["Accept order", "Accepted"],
     ["Start preparing", "Preparing"],
-    ["Mark ready", "Ready"],
+    ["Mark ready", "Rider assigned"],
   ];
   for (const [action, expected] of flow) {
     const tile = restaurant.locator(".order-tile").filter({ hasText: orderNumber });
@@ -461,7 +463,7 @@ try {
   // DELIVERED purely from socket events / background polling.
   await customer.waitForFunction(() => document.querySelector(".status--lg")?.textContent?.includes("Delivered"), { timeout: 30000 });
   ok("customer order page shows DELIVERED without reload", (await text(customer, ".status--lg")) === "Delivered");
-  ok("timeline steps all completed (incl. picked-up)", (await customer.locator(".timeline li.done").count()) === 7);
+  ok("timeline steps all completed (incl. delivered)", (await customer.locator(".timeline li.done").count()) === 5);
   await shot(customer, "9-order-delivered");
 
   // Feedback form appears after delivery; submitting stores the rating.

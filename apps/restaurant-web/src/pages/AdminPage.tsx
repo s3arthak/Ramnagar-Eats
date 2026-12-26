@@ -76,10 +76,31 @@ interface AdminRider {
   totalEarnings: number;
   createdAt: string;
 }
+interface NotificationAuditRow {
+  id: string;
+  sentBy: { id: string; name: string; email: string };
+  type: string;
+  title: string;
+  body: string;
+  url: string;
+  test: boolean;
+  targeted: number;
+  sent: number;
+  failed: number;
+  removed: number;
+  createdAt: string;
+}
+interface NotificationForm {
+  type: "ANNOUNCEMENT" | "PROMOTION";
+  title: string;
+  body: string;
+  url: string;
+}
 
 const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pincode: "", radiusKm: 15 };
+const EMPTY_NOTIFICATION: NotificationForm = { type: "ANNOUNCEMENT", title: "", body: "", url: "" };
 
-type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons";
+type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "notifications";
 
 interface CouponForm {
   code: string;
@@ -113,6 +134,11 @@ export function AdminPage() {
   const [riders, setRiders] = useState<AdminRider[]>([]);
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
   const [couponForm, setCouponForm] = useState<CouponForm>(EMPTY_COUPON);
+  const [notificationForm, setNotificationForm] = useState<NotificationForm>(EMPTY_NOTIFICATION);
+  const [notificationAudits, setNotificationAudits] = useState<NotificationAuditRow[]>([]);
+  const [pushReady, setPushReady] = useState(false);
+  const [sendingNotification, setSendingNotification] = useState<"" | "test" | "broadcast">("");
+  const [notificationResult, setNotificationResult] = useState("");
   const [notice, setNotice] = useState("");
   const { push } = useToast();
   const [savingArea, setSavingArea] = useState(false);
@@ -120,7 +146,7 @@ export function AdminPage() {
 
   const load = useCallback(async () => {
     try {
-      const [metricsData, restaurantData, riderData, userData, orderData, areaData, couponData] = await Promise.all([
+      const [metricsData, restaurantData, riderData, userData, orderData, areaData, couponData, auditData, pushData] = await Promise.all([
         api.get<{ metrics: Metrics }>("/admin/metrics"),
         api.get<{ restaurants: AdminRestaurant[] }>("/admin/restaurants"),
         api.get<{ riders: AdminRider[] }>("/admin/riders"),
@@ -128,6 +154,8 @@ export function AdminPage() {
         api.get<{ orders: AdminOrder[] }>("/admin/orders"),
         api.get<{ serviceArea: ServiceArea }>("/admin/service-area"),
         api.get<{ coupons: AdminCoupon[] }>("/admin/coupons"),
+        api.get<{ audits: NotificationAuditRow[] }>("/admin/notifications/audit"),
+        api.get<{ enabled: boolean }>("/push/config"),
       ]);
       setMetrics(metricsData.metrics);
       setRestaurants(restaurantData.restaurants);
@@ -136,6 +164,8 @@ export function AdminPage() {
       setOrders(orderData.orders);
       setServiceArea(areaData.serviceArea);
       setCoupons(couponData.coupons);
+      setNotificationAudits(auditData.audits);
+      setPushReady(Boolean(pushData.enabled));
       setNotice("");
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not load admin data");
@@ -226,6 +256,44 @@ export function AdminPage() {
     }
   }
 
+  async function sendNotification(test: boolean) {
+    const title = notificationForm.title.trim();
+    const body = notificationForm.body.trim();
+    if (title.length < 2 || !body) {
+      setNotice("Add a title and message before sending.");
+      return;
+    }
+    if (!test) {
+      const audience = notificationForm.type === "PROMOTION" ? "customers who opted in to promotions" : "all eligible customers";
+      if (!window.confirm(`Send "${title}" to ${audience}?\n\nThis sends immediately and cannot be undone.`)) return;
+    }
+    setNotice("");
+    setNotificationResult("");
+    setSendingNotification(test ? "test" : "broadcast");
+    try {
+      const data = await api.post<{
+        message: string;
+        result: { targeted: number; sent: number; failed: number; removed: number; recipients?: number };
+      }>("/admin/notifications/send", {
+        type: notificationForm.type,
+        title,
+        body,
+        url: notificationForm.url.trim() || undefined,
+        test,
+      });
+      const result = data.result;
+      const customers = typeof result.recipients === "number" ? `, ${result.recipients} customers` : "";
+      setNotificationResult(`${data.message}: ${result.sent} sent, ${result.failed} failed, ${result.targeted} devices targeted${customers}.`);
+      push(data.message, { tone: "success" });
+      setNotificationForm(EMPTY_NOTIFICATION);
+      await load();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not send the notification");
+    } finally {
+      setSendingNotification("");
+    }
+  }
+
   return (
     <>
       <header>
@@ -236,9 +304,9 @@ export function AdminPage() {
       </header>
       {notice && <p className="notice">{notice}</p>}
       <div className="admin-tabs">
-        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons"] as Tab[]).map((name) => (
+        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications"] as Tab[]).map((name) => (
           <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-            {name === "service" ? "Service area" : name[0].toUpperCase() + name.slice(1)}
+            {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -497,6 +565,112 @@ export function AdminPage() {
               </div>
             ))}
             {coupons.length === 0 && <p className="muted">No coupons yet — create one above.</p>}
+          </div>
+        </section>
+      )}
+
+      {tab === "notifications" && (
+        <section className="service-area-form notification-admin">
+          <div className="service-area-intro">
+            <h3>Notifications</h3>
+            <p>
+              Send one announcement or promotion. Test with your own device first. Broadcasts to customers respect their
+              promotional preference, and every send is recorded in the audit list below.
+            </p>
+          </div>
+
+          {!pushReady && (
+            <p className="notice notice--error" role="status">
+              Push notifications are not configured on the server right now. You can prepare a message, but sending is
+              disabled until Firebase Admin credentials are set.
+            </p>
+          )}
+
+          <div className="form-grid">
+            <label>
+              Type
+              <select
+                value={notificationForm.type}
+                onChange={(event) =>
+                  setNotificationForm({ ...notificationForm, type: event.target.value as NotificationForm["type"] })
+                }
+              >
+                <option value="ANNOUNCEMENT">Announcement</option>
+                <option value="PROMOTION">Promotion (opted-in customers only)</option>
+              </select>
+            </label>
+            <label>
+              Destination (optional)
+              <input
+                value={notificationForm.url}
+                onChange={(event) => setNotificationForm({ ...notificationForm, url: event.target.value })}
+                placeholder="/restaurants or /orders/<id>"
+                maxLength={200}
+              />
+            </label>
+            <label className="wide">
+              Title ({notificationForm.title.length}/80)
+              <input
+                value={notificationForm.title}
+                onChange={(event) => setNotificationForm({ ...notificationForm, title: event.target.value })}
+                placeholder="Tonight's special"
+                maxLength={80}
+              />
+            </label>
+            <label className="wide">
+              Message ({notificationForm.body.length}/200)
+              <textarea
+                value={notificationForm.body}
+                onChange={(event) => setNotificationForm({ ...notificationForm, body: event.target.value })}
+                placeholder="Order now from local kitchens in Ramnagar."
+                maxLength={200}
+              />
+            </label>
+          </div>
+
+          <div className="notification-preview" aria-label="Notification preview">
+            <small>PREVIEW</small>
+            <strong>{notificationForm.title.trim() || "Ramnagar Eats"}</strong>
+            <p>{notificationForm.body.trim() || "Your message will appear here."}</p>
+            <span>Opens: {notificationForm.url.trim() || (notificationForm.type === "PROMOTION" ? "/restaurants" : "/")}</span>
+          </div>
+
+          <div className="notification-actions">
+            <button
+              className="action"
+              disabled={!pushReady || sendingNotification !== "" || notificationForm.title.trim().length < 2 || !notificationForm.body.trim()}
+              onClick={() => void sendNotification(true)}
+            >
+              {sendingNotification === "test" ? "Sending test…" : "Send test to my devices"}
+            </button>
+            <button
+              className="action accept"
+              disabled={!pushReady || sendingNotification !== "" || notificationForm.title.trim().length < 2 || !notificationForm.body.trim()}
+              onClick={() => void sendNotification(false)}
+            >
+              {sendingNotification === "broadcast" ? "Sending…" : "Send to customers"}
+            </button>
+          </div>
+          {notificationResult && <p className="notice notice--success" role="status">{notificationResult}</p>}
+
+          <div className="notification-audit">
+            <h4>Recent sends</h4>
+            {notificationAudits.length === 0 && <p className="muted">No notifications have been sent yet.</p>}
+            {notificationAudits.map((audit) => (
+              <article key={audit.id} className="notification-audit-row">
+                <div>
+                  <strong>{audit.title}</strong>
+                  <p>{audit.body}</p>
+                  <small>
+                    {audit.type} · {audit.test ? "Test" : "Broadcast"} · sent by {audit.sentBy.name}
+                    {audit.sentBy.email ? ` (${audit.sentBy.email})` : ""} · {timeAgo(audit.createdAt)}
+                  </small>
+                </div>
+                <span>
+                  {audit.sent} sent / {audit.failed} failed / {audit.targeted} devices
+                </span>
+              </article>
+            ))}
           </div>
         </section>
       )}

@@ -96,7 +96,7 @@ export function OrderSuccessPage() {
           {order.couponCode && <p className="coupon-applied coupon-applied--static">🏷 Coupon {order.couponCode} applied</p>}
           <div className="success-actions">
             <Link className="confirm" to={`/orders/${order.id}`}>
-              Track order with live map
+              Track order status
             </Link>
             <Link className="filter" to="/">
               Back to home

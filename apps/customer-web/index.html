@@ -13,9 +13,35 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Ramnagar Eats" />
     <title>Ramnagar Eats — Order food online</title>
+    <style>
+      #boot-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;gap:14px;background:linear-gradient(135deg,#fff7ea,#f4f7f3);color:#173b35;font-family:Poppins,Nunito,'Segoe UI',system-ui,sans-serif;transition:opacity .35s ease,visibility .35s ease;}
+      #boot-splash.boot-splash--hide{opacity:0;visibility:hidden;pointer-events:none;}
+      #boot-splash img{border-radius:16px;animation:bootPop .8s cubic-bezier(.2,.8,.2,1) both;}
+      #boot-splash p{margin:0;font-size:18px;font-weight:800;letter-spacing:.3px;opacity:.9;}
+      #boot-splash p b{color:#e8410c;}
+      .boot-splash__ring{position:absolute;width:150px;height:150px;border-radius:999px;border:3px solid rgba(231,64,12,.18);animation:bootPulse 1.2s ease-out infinite;}
+      @keyframes bootPop{from{transform:scale(.72);opacity:0}to{transform:scale(1);opacity:1}}
+      @keyframes bootPulse{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.35);opacity:0}}
+      @media (prefers-reduced-motion: reduce){#boot-splash img,#boot-splash .boot-splash__ring{animation:none}#boot-splash{transition:none}}
+    </style>
   </head>
   <body>
+    <div id="boot-splash" aria-hidden="true">
+      <div class="boot-splash__ring"></div>
+      <img src="/logo-mark.svg" alt="" width="72" height="72" />
+      <p>Ramnagar <b>Eats</b></p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        var splash = document.getElementById("boot-splash");
+        if (!splash) return;
+        var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var hide = function () { splash.classList.add("boot-splash--hide"); setTimeout(function () { splash.remove(); }, reduce ? 0 : 400); };
+        if (reduce) { hide(); return; }
+        setTimeout(hide, 1100);
+      })();
+    </script>
   </body>
 </html>

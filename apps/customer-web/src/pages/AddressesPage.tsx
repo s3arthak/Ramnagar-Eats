@@ -39,6 +39,7 @@ export function AddressesPage() {
     try {
       const data = await api.get<{ addresses: Address[] }>("/users/addresses");
       setAddresses(data.addresses);
+      window.dispatchEvent(new Event("addresses-changed"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load your addresses");
     } finally {
@@ -54,6 +55,7 @@ export function AddressesPage() {
     if (!window.confirm(`Delete the ${address.label} address?`)) return;
     try {
       await api.delete(`/users/addresses/${address.id}`);
+      window.dispatchEvent(new Event("addresses-changed"));
       push("Address deleted", { body: address.label, tone: "info" });
     } catch (caught) {
       push("Could not delete address", { body: caught instanceof Error ? caught.message : undefined, tone: "danger" });
@@ -64,6 +66,7 @@ export function AddressesPage() {
   async function setDefault(address: Address) {
     try {
       await api.patch(`/users/addresses/${address.id}`, { isDefault: true });
+      window.dispatchEvent(new Event("addresses-changed"));
       push("Default address updated", { body: address.formattedAddress, tone: "success" });
     } catch (caught) {
       push("Could not update address", { body: caught instanceof Error ? caught.message : undefined, tone: "danger" });
@@ -162,6 +165,7 @@ function AddressForm({ initial, onClose, onSaved }: { initial: AddressFormValues
         await api.post("/users/addresses", body);
         push("Address saved", { tone: "success" });
       }
+      window.dispatchEvent(new Event("addresses-changed"));
       await onSaved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save address");

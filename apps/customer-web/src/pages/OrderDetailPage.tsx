@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Bike, Check, ChefHat, MapPin, Navigation, Package, Phone, ShoppingCart, Star, User, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime, inr, timeAgo } from "../lib/format";
-import { isActive, isCancelable, STATUS_LABELS, statusTone, TIMELINE } from "../lib/order";
-import type { Order } from "../lib/types";
+import { isActive, isCancelable, STATUS_LABELS, statusTone, TIMELINE, timelineStage } from "../lib/order";
+import type { Order, OrderStatus } from "../lib/types";
 import { getSocket } from "../lib/socket";
 import { PriceBreakdown } from "../components/cart";
 import { ErrorState } from "../components/ui/StateViews";
@@ -155,8 +155,13 @@ export function OrderDetailPage() {
     );
   }
 
-  const activeIndex = TIMELINE.indexOf(order.status === "CANCELLED" ? "PLACED" : order.status);
-  const historyMap = new Map(order.statusHistory.map((entry) => [entry.status, entry.at]));
+  const currentStage = order.status === "CANCELLED" ? "PLACED" : timelineStage(order.status);
+  const activeIndex = TIMELINE.indexOf(currentStage);
+  const historyMap = new Map<OrderStatus, string>();
+  for (const entry of order.statusHistory) {
+    const stage = timelineStage(entry.status);
+    if (!historyMap.has(stage)) historyMap.set(stage, entry.at);
+  }
   const showFeedbackForm = order.status === "DELIVERED" && !feedback;
 
   return (
