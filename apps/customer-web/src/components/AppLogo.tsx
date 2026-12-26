@@ -49,7 +49,7 @@ export function AppLogo({
       style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}
     >
       <img
-        src="/logo.png"
+        src="/logo.png?v=2"
         alt={alt}
         width={px}
         height={px}
