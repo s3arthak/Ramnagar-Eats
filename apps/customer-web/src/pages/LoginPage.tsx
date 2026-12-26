@@ -15,6 +15,55 @@ import { safeInternalPath } from "../lib/navigation";
 
 type Stage = "choose" | "email" | "code" | "details";
 
+const LOGIN_DRAFT_KEY = "customer-login-draft";
+interface LoginDraft {
+  stage: Stage;
+  email: string;
+  code: string;
+  regToken: string;
+  name: string;
+  phone: string;
+  devCode: string;
+  resendIn: number;
+}
+
+function readLoginDraft(): LoginDraft | null {
+  try {
+    const raw = localStorage.getItem(LOGIN_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LoginDraft>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      stage: (parsed.stage as Stage) ?? "choose",
+      email: typeof parsed.email === "string" ? parsed.email : "",
+      code: typeof parsed.code === "string" ? parsed.code : "",
+      regToken: typeof parsed.regToken === "string" ? parsed.regToken : "",
+      name: typeof parsed.name === "string" ? parsed.name : "",
+      phone: typeof parsed.phone === "string" ? parsed.phone : "",
+      devCode: typeof parsed.devCode === "string" ? parsed.devCode : "",
+      resendIn: typeof parsed.resendIn === "number" ? parsed.resendIn : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeLoginDraft(draft: LoginDraft) {
+  try {
+    localStorage.setItem(LOGIN_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    /* storage may be unavailable; keep in-memory state */
+  }
+}
+
+function clearLoginDraft() {
+  try {
+    localStorage.removeItem(LOGIN_DRAFT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function LoginPage() {
   const { user, verifyOtp, register } = useAuth();
   const { push } = useToast();
@@ -32,24 +81,34 @@ export function LoginPage() {
 
   // Already signed in? Redirect.
   useEffect(() => {
-    if (user) navigate(from, { replace: true });
+    if (user) {
+      clearLoginDraft();
+      navigate(from, { replace: true });
+    }
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [stage, setStage] = useState<Stage>(needsAccount ? "email" : "choose");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [regToken, setRegToken] = useState("");
-  const [name, setName] = useState(gname ?? "");
-  const [phone, setPhone] = useState("");
+  const draft = readLoginDraft();
+  const [stage, setStage] = useState<Stage>(draft?.stage ?? (needsAccount ? "email" : "choose"));
+  const [email, setEmail] = useState(draft?.email ?? "");
+  const [code, setCode] = useState(draft?.code ?? "");
+  const [regToken, setRegToken] = useState(draft?.regToken ?? "");
+  const [name, setName] = useState(draft?.name ?? (gname ?? ""));
+  const [phone, setPhone] = useState(draft?.phone ?? "");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [resendIn, setResendIn] = useState(0);
-  const [devCode, setDevCode] = useState("");
+  const [resendIn, setResendIn] = useState(draft?.resendIn ?? 0);
+  const [devCode, setDevCode] = useState(draft?.devCode ?? "");
   const resendTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => () => {
     if (resendTimer.current) clearInterval(resendTimer.current);
   }, []);
+
+  // Keep the in-progress sign-in flow in storage so minimizing or reloading the
+  // app (common on phones) does not drop the user back to the first step.
+  useEffect(() => {
+    writeLoginDraft({ stage, email, code, regToken, name, phone, devCode, resendIn });
+  }, [stage, email, code, regToken, name, phone, devCode, resendIn]);
 
   function startResendCountdown(seconds: number) {
     if (resendTimer.current) clearInterval(resendTimer.current);
@@ -93,6 +152,7 @@ export function LoginPage() {
         setRegToken(data.regToken);
         setStage("details");
       } else if (data.token && data.user) {
+        clearLoginDraft();
         push("Signed in", { tone: "success" });
         navigate(from, { replace: true });
       }
@@ -107,6 +167,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await register({ email: email.trim(), regToken, name: name.trim(), phone: phone.trim() || undefined, googleId });
+      clearLoginDraft();
       push("Account created — welcome!", { tone: "success" });
       navigate(from, { replace: true });
     } catch (caught) {
@@ -119,6 +180,7 @@ export function LoginPage() {
   }
 
   function backToChoose() {
+    clearLoginDraft();
     // Clear the needsAccount params so a refresh doesn't reopen the flow.
     setSearchParams({}, { replace: true });
     setStage("choose");
