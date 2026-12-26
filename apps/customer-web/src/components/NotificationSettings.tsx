@@ -112,7 +112,7 @@ export function NotificationSettings() {
       ) : enabled ? (
         <div className="notification-device-row">
           <p className="notification-copy">
-            <Bell size={15} aria-hidden="true" /> Notifications are on for this device. We send order status updates and anything you choose below.
+            <Bell size={15} aria-hidden="true" /> Notifications. Better experience and daily offers. Notifications are always on.
           </p>
           <Button type="button" variant="secondary" loading={busy === "disable"} disabled={busy !== ""} onClick={() => void disable()}>
             <BellOff size={15} /> Turn off on this device

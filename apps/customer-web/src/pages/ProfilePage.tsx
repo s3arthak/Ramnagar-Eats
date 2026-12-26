@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { LogOut, MapPin, Package } from "lucide-react";
+import { HelpCircle, LogOut, MapPin, Package } from "lucide-react";
 import { NotificationSettings } from "../components/NotificationSettings";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -88,6 +88,9 @@ export function ProfilePage() {
       <div className="profile-links">
         <Link to="/orders">
           <Package size={18} /> My orders
+        </Link>
+        <Link to="/help">
+          <HelpCircle size={18} /> Help & support
         </Link>
         <Link to="/addresses">
           <MapPin size={18} /> My addresses

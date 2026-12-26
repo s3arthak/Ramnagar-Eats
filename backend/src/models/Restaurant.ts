@@ -40,6 +40,7 @@ const restaurantSchema = new Schema(
     priceForTwo: { type: Number, default: 300, min: 0 },
     minOrder: { type: Number, default: 99, min: 0 },
     offers: { type: [offerSchema], default: [] },
+    fcmTokens: { type: [String], default: [] },
   },
   { timestamps: true },
 );

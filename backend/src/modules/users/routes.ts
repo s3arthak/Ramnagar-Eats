@@ -2,6 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Address } from "../../models/Address.js";
+import { HelpTicket } from "../../models/HelpTicket.js";
+import { Order } from "../../models/Order.js";
 import { UserNotification } from "../../models/UserNotification.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
@@ -78,5 +80,81 @@ router.get("/notifications", asyncHandler(async (request: AuthRequest, response)
     })),
   });
 }));
+
+const helpTicketDto = (ticket: any) => ({
+  id: ticket._id.toString(),
+  customerId: ticket.customerId.toString(),
+  restaurantId: ticket.restaurantId.toString(),
+  orderId: ticket.orderId ? ticket.orderId.toString() : null,
+  orderNumber: ticket.orderNumber ?? "",
+  subject: ticket.subject,
+  message: ticket.message,
+  status: ticket.status,
+  replies: (ticket.replies ?? []).map((reply: any) => ({
+    id: reply._id.toString(),
+    authorRole: reply.authorRole,
+    authorId: reply.authorId.toString(),
+    message: reply.message,
+    createdAt: reply.createdAt,
+  })),
+  createdAt: ticket.createdAt,
+  updatedAt: ticket.updatedAt,
+});
+
+router.get(
+  "/help-tickets",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const tickets = await HelpTicket.find({ customerId: request.user!.id }).sort({ createdAt: -1 }).limit(50);
+    return ok(response, { tickets: tickets.map(helpTicketDto) });
+  }),
+);
+
+router.post(
+  "/help-tickets",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z
+      .object({
+        orderId: z.string().optional(),
+        restaurantId: z.string().optional(),
+        subject: z.string().trim().min(2, "Subject is required").max(120),
+        message: z.string().trim().min(5, "Message is required").max(1000),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+
+    let restaurantId = parsed.data.restaurantId;
+    let orderNumber = "";
+    if (parsed.data.orderId) {
+      const order = await Order.findOne({ _id: parsed.data.orderId, customerId: request.user!.id });
+      if (!order) throw notFound("Order not found", "ORDER_NOT_FOUND");
+      restaurantId = order.restaurantId.toString();
+      orderNumber = order.orderNumber;
+    }
+    if (!restaurantId) throw badRequest("restaurantId or orderId is required", "VALIDATION_ERROR");
+
+    const ticket = await HelpTicket.create({
+      customerId: request.user!.id,
+      restaurantId,
+      orderId: parsed.data.orderId ?? null,
+      orderNumber,
+      subject: parsed.data.subject,
+      message: parsed.data.message,
+    });
+    return ok(response, { ticket: helpTicketDto(ticket) }, 201);
+  }),
+);
+
+router.post(
+  "/help-tickets/:id/replies",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ message: z.string().trim().min(1, "Message is required").max(1000) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const ticket = await HelpTicket.findOne({ _id: request.params.id, customerId: request.user!.id });
+    if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
+    ticket.replies.push({ authorRole: "CUSTOMER", authorId: request.user!.id as any, message: parsed.data.message });
+    await ticket.save();
+    return ok(response, { ticket: helpTicketDto(ticket) });
+  }),
+);
 
 export default router;

@@ -28,6 +28,7 @@ const MenuPage = lazy(() => import("./pages/MenuPage").then((m) => ({ default: m
 const RestaurantPage = lazy(() => import("./pages/RestaurantPage").then((m) => ({ default: m.RestaurantPage })));
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 const NotificationsPage = lazy(() => import("./pages/NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
+const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
 
 function PageFallback() {
   return <AppLoader variant="fullscreen" text="Loading…" />;
@@ -86,6 +87,7 @@ function Workspace() {
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/restaurant" element={<RestaurantPage restaurant={restaurant} onChange={setRestaurant} />} />
         <Route path="/admin" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

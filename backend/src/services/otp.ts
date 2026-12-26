@@ -40,7 +40,7 @@ export async function sendOtpEmail(email: string) {
   await Otp.deleteMany({ email });
   await Otp.create({ email, codeHash: hashPassword(code), attempts: 0, expiresAt: new Date(Date.now() + ttlMs()) });
 
-  const isAdminEmail = email.toLowerCase() === "ramnagareats6006@admin.com";
+  const isAdminEmail = email.toLowerCase() === "ramnagareats@gmail.com";
   if (!isProduction || isAdminEmail) {
     // Dev/admin convenience: the code is visible on the login screen (and via /dev-otp),
     // even when a real email provider is configured and the address is a fake inbox.

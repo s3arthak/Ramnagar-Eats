@@ -1,5 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
+import sharp from "sharp";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { imageService, MAX_IMAGE_BYTES, sniffImageType } from "../../services/images.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
@@ -28,7 +29,29 @@ router.post(
     const rawFolder = request.query.folder;
     const folder = String(Array.isArray(rawFolder) ? rawFolder[0] : rawFolder ?? "misc").replace(/[^a-z0-9_-]/gi, "").slice(0, 40) || "misc";
     const mimeType = sniffImageType(request.file.buffer, request.file.mimetype);
-    const uploaded = await imageService.upload(request.file.buffer, {
+
+    // Auto-fit the image to the size expected for its folder so uploads look
+    // consistent even when the user does not crop manually. Avatars and menu
+    // items become square; covers/banners become 2:1; everything else is just
+    // downscaled to a sane max width.
+    let optimizedBuffer = request.file.buffer;
+    try {
+      let pipeline = sharp(request.file.buffer).rotate();
+      if (folder === "avatars") {
+        pipeline = pipeline.resize(256, 256, { fit: "cover" });
+      } else if (folder === "menu") {
+        pipeline = pipeline.resize(800, 800, { fit: "cover" });
+      } else if (folder === "restaurants" || folder === "covers" || folder === "banners") {
+        pipeline = pipeline.resize(1200, 600, { fit: "cover" });
+      } else {
+        pipeline = pipeline.resize({ width: 1200, withoutEnlargement: true });
+      }
+      optimizedBuffer = await pipeline.toBuffer();
+    } catch {
+      optimizedBuffer = request.file.buffer;
+    }
+
+    const uploaded = await imageService.upload(optimizedBuffer, {
       folder,
       fileName: request.file.originalname,
       mimeType,

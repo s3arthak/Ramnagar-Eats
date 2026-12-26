@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Order, ORDER_STATUSES, type OrderStatus } from "../../models/Order.js";
+import { HelpTicket } from "../../models/HelpTicket.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
 import { emailService } from "../../services/email.js";
@@ -146,6 +147,99 @@ router.get(
       },
       recentOrders: recentOrders.map((o) => orderDto(o)),
     });
+  }),
+);
+
+const helpTicketDtoRestaurant = (ticket: any, customerName?: string) => ({
+  id: ticket._id.toString(),
+  customerId: ticket.customerId.toString(),
+  customerName: customerName ?? "Customer",
+  restaurantId: ticket.restaurantId.toString(),
+  orderId: ticket.orderId ? ticket.orderId.toString() : null,
+  orderNumber: ticket.orderNumber ?? "",
+  subject: ticket.subject,
+  message: ticket.message,
+  status: ticket.status,
+  replies: (ticket.replies ?? []).map((reply: any) => ({
+    id: reply._id.toString(),
+    authorRole: reply.authorRole,
+    authorId: reply.authorId.toString(),
+    message: reply.message,
+    createdAt: reply.createdAt,
+  })),
+  createdAt: ticket.createdAt,
+  updatedAt: ticket.updatedAt,
+});
+
+router.get(
+  "/help-tickets",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    const tickets = await HelpTicket.find({ restaurantId: restaurant.id }).sort({ createdAt: -1 }).limit(100);
+    const customerIds = [...new Set(tickets.map((t) => t.customerId.toString()))];
+    const customers = await User.find({ _id: { $in: customerIds } }).select("name");
+    const nameBy = new Map(customers.map((c) => [c._id.toString(), c.name]));
+    return ok(response, { tickets: tickets.map((t) => helpTicketDtoRestaurant(t, nameBy.get(t.customerId.toString()))) });
+  }),
+);
+
+router.post(
+  "/help-tickets/:id/replies",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ message: z.string().trim().min(1, "Message is required").max(1000) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    const ticket = await HelpTicket.findOne({ _id: request.params.id, restaurantId: restaurant.id });
+    if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
+    ticket.replies.push({ authorRole: "RESTAURANT", authorId: request.user!.id as any, message: parsed.data.message });
+    await ticket.save();
+    return ok(response, { ticket: helpTicketDtoRestaurant(ticket) });
+  }),
+);
+
+router.patch(
+  "/help-tickets/:id/status",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest("Invalid status", "VALIDATION_ERROR");
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    const ticket = await HelpTicket.findOneAndUpdate(
+      { _id: request.params.id, restaurantId: restaurant.id },
+      { status: parsed.data.status },
+      { returnDocument: "after" },
+    );
+    if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
+    return ok(response, { ticket: helpTicketDtoRestaurant(ticket) });
+  }),
+);
+
+router.post(
+  "/fcm-token",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ token: z.string().trim().min(10, "Invalid token") }).safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    await Restaurant.updateOne(
+      { _id: restaurant.id },
+      { $addToSet: { fcmTokens: parsed.data.token } },
+    );
+    return ok(response, { message: "Token registered" });
+  }),
+);
+
+router.delete(
+  "/fcm-token",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ token: z.string().trim().min(10) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    await Restaurant.updateOne({ _id: restaurant.id }, { $pull: { fcmTokens: parsed.data.token } });
+    return response.status(204).send();
   }),
 );
 

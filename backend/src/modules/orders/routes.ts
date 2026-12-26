@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { config } from "../../config.js";
 import { sendPushToUser } from "../../services/push.js";
+import { sendOrderAlert } from "../../services/orderAlertService.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Address } from "../../models/Address.js";
 import { MenuItem } from "../../models/Menu.js";
@@ -162,6 +163,9 @@ router.post(
     if (appliedCoupon) {
       await Coupon.updateOne({ code: appliedCoupon }, { $inc: { usedCount: 1 }, $push: { usedByUserIds: userId } });
     }
+
+    // Loud order alarm push to the restaurant's registered kitchen devices (fire-and-forget).
+    void sendOrderAlert(restaurant.id.toString(), restaurant.fcmTokens ?? [], order.id.toString(), total).catch(() => undefined);
 
     // Push notification to the restaurant owner (fire-and-forget).
     if (restaurant.ownerId) {

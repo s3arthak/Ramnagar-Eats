@@ -5,6 +5,7 @@ import { config } from "../../config.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Banner } from "../../models/Banner.js";
 import { Coupon } from "../../models/Coupon.js";
+import { HelpTicket } from "../../models/HelpTicket.js";
 import { NotificationAudit } from "../../models/NotificationAudit.js";
 import { Order, ORDER_STATUSES } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
@@ -431,6 +432,69 @@ router.post(
   asyncHandler(async (_request, response) => {
     const result = await runReorderNotifications();
     return ok(response, { message: "Reorder notifications processed", ...result });
+  }),
+);
+
+const adminHelpTicketDto = async (ticket: any) => {
+  const [customer, restaurant] = await Promise.all([
+    User.findById(ticket.customerId).select("name").lean(),
+    Restaurant.findById(ticket.restaurantId).select("name").lean(),
+  ]);
+  return {
+    id: ticket._id.toString(),
+    customerId: ticket.customerId.toString(),
+    customerName: (customer as any)?.name ?? "Customer",
+    restaurantId: ticket.restaurantId.toString(),
+    restaurantName: (restaurant as any)?.name ?? "Restaurant",
+    orderId: ticket.orderId ? ticket.orderId.toString() : null,
+    orderNumber: ticket.orderNumber ?? "",
+    subject: ticket.subject,
+    message: ticket.message,
+    status: ticket.status,
+    replies: (ticket.replies ?? []).map((reply: any) => ({
+      id: reply._id.toString(),
+      authorRole: reply.authorRole,
+      authorId: reply.authorId.toString(),
+      message: reply.message,
+      createdAt: reply.createdAt,
+    })),
+    createdAt: ticket.createdAt,
+    updatedAt: ticket.updatedAt,
+  };
+};
+
+router.get(
+  "/help-tickets",
+  asyncHandler(async (request, response) => {
+    const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]).optional() }).safeParse(request.query);
+    const filter: Record<string, unknown> = parsed.success && parsed.data.status ? { status: parsed.data.status } : {};
+    const tickets = await HelpTicket.find(filter).sort({ createdAt: -1 }).limit(200);
+    const dtos = await Promise.all(tickets.map((t) => adminHelpTicketDto(t)));
+    return ok(response, { tickets: dtos });
+  }),
+);
+
+router.post(
+  "/help-tickets/:id/replies",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ message: z.string().trim().min(1, "Message is required").max(1000) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const ticket = await HelpTicket.findById(request.params.id);
+    if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
+    ticket.replies.push({ authorRole: "ADMIN", authorId: request.user!.id as any, message: parsed.data.message });
+    await ticket.save();
+    return ok(response, { ticket: await adminHelpTicketDto(ticket) });
+  }),
+);
+
+router.patch(
+  "/help-tickets/:id/status",
+  asyncHandler(async (request, response) => {
+    const parsed = z.object({ status: z.enum(["OPEN", "RESOLVED"]) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest("Invalid status", "VALIDATION_ERROR");
+    const ticket = await HelpTicket.findByIdAndUpdate(request.params.id, { status: parsed.data.status }, { returnDocument: "after" });
+    if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
+    return ok(response, { ticket: await adminHelpTicketDto(ticket) });
   }),
 );
 

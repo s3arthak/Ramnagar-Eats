@@ -146,7 +146,7 @@ export function LoginPage() {
       setCode("");
       startResendCountdown(60);
       push("Code sent", { body: `We emailed a 6-digit code to ${resolvedEmail}`, tone: "info" });
-      const showDevCode = import.meta.env.DEV || resolvedEmail.toLowerCase() === "ramnagareats6006@admin.com";
+      const showDevCode = import.meta.env.DEV || resolvedEmail.toLowerCase() === "ramnagareats@gmail.com";
       if (showDevCode) {
         try {
           const data = await api.get<{ code: string }>(`/auth/dev-otp?email=${encodeURIComponent(resolvedEmail)}`);
@@ -294,7 +294,7 @@ export function LoginPage() {
                 required
               />
             </label>
-            {devCode && (import.meta.env.DEV || email.trim().toLowerCase() === "ramnagareats6006@admin.com") && (
+            {devCode && (import.meta.env.DEV || email.trim().toLowerCase() === "ramnagareats@gmail.com") && (
               <p className="notice notice--info dev-otp-hint" role="status">
                 {import.meta.env.DEV ? "Development code" : "Admin code"}: <b>{devCode}</b>
               </p>

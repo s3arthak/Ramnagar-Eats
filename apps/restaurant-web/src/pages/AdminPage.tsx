@@ -104,6 +104,17 @@ interface AdminBanner {
   lastPushedAt: string | null;
   createdAt: string;
 }
+interface AdminHelpTicket {
+  id: string;
+  customerName: string;
+  restaurantName: string;
+  orderNumber: string;
+  subject: string;
+  message: string;
+  status: "OPEN" | "RESOLVED";
+  replies: { id: string; authorRole: string; message: string; createdAt: string }[];
+  createdAt: string;
+}
 interface NotificationForm {
   type: "ANNOUNCEMENT" | "PROMOTION";
   title: string;
@@ -114,7 +125,7 @@ interface NotificationForm {
 const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pincode: "", radiusKm: 15 };
 const EMPTY_NOTIFICATION: NotificationForm = { type: "ANNOUNCEMENT", title: "", body: "", url: "" };
 
-type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "notifications" | "banners";
+type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "notifications" | "banners" | "help";
 
 interface CouponForm {
   code: string;
@@ -164,6 +175,8 @@ export function AdminPage() {
   const { push } = useToast();
   const [savingArea, setSavingArea] = useState(false);
   const [savingCoupon, setSavingCoupon] = useState(false);
+  const [helpTickets, setHelpTickets] = useState<AdminHelpTicket[]>([]);
+  const [helpReplyText, setHelpReplyText] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -193,6 +206,15 @@ export function AdminPage() {
     }
   }, []);
 
+  const loadHelp = useCallback(async () => {
+    try {
+      const data = await api.get<{ tickets: AdminHelpTicket[] }>("/admin/help-tickets");
+      setHelpTickets(data.tickets);
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not load help tickets");
+    }
+  }, []);
+
   const loadBanners = useCallback(async () => {
     try {
       const [bData, lData] = await Promise.all([
@@ -212,7 +234,29 @@ export function AdminPage() {
 
   useEffect(() => {
     if (tab === "banners") void loadBanners();
-  }, [tab, loadBanners]);
+    if (tab === "help") void loadHelp();
+  }, [tab, loadBanners, loadHelp]);
+
+  async function replyHelpTicket(ticketId: string) {
+    const text = (helpReplyText[ticketId] ?? "").trim();
+    if (!text) return;
+    try {
+      await api.post(`/admin/help-tickets/${ticketId}/replies`, { message: text });
+      setHelpReplyText((prev) => ({ ...prev, [ticketId]: "" }));
+      await loadHelp();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not send reply");
+    }
+  }
+
+  async function setHelpTicketStatus(ticketId: string, status: "OPEN" | "RESOLVED") {
+    try {
+      await api.patch(`/admin/help-tickets/${ticketId}/status`, { status });
+      await loadHelp();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not update ticket");
+    }
+  }
 
   async function toggleRestaurant(restaurant: AdminRestaurant) {
     try {
@@ -342,9 +386,9 @@ export function AdminPage() {
       </header>
       {notice && <p className="notice">{notice}</p>}
       <div className="admin-tabs">
-        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications", "banners"] as Tab[]).map((name) => (
+        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications", "banners", "help"] as Tab[]).map((name) => (
           <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-            {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name === "banners" ? "Push banners" : name[0].toUpperCase() + name.slice(1)}
+            {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name === "banners" ? "Push banners" : name === "help" ? "Help" : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -828,6 +872,54 @@ export function AdminPage() {
             ))}
             {bannerLogs.length === 0 && <p className="muted">No push logs yet.</p>}
           </div>
+        </section>
+      )}
+      {tab === "help" && (
+        <section className="service-area-form">
+          <div className="service-area-intro">
+            <h3>Customer help queries</h3>
+            <p>Questions sent by customers about their orders. Reply here to answer the customer and restaurant.</p>
+          </div>
+          {helpTickets.length === 0 && <p className="muted">No help queries yet.</p>}
+          {helpTickets.map((ticket) => (
+            <article key={ticket.id} style={{ borderBottom: "1px solid var(--line, #eee)", paddingBottom: 16, marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <strong>{ticket.subject}</strong>
+                  <p className="muted" style={{ margin: "4px 0" }}>
+                    {ticket.customerName} · {ticket.restaurantName}
+                    {ticket.orderNumber ? ` · ${ticket.orderNumber}` : ""} · {timeAgo(ticket.createdAt)}
+                  </p>
+                </div>
+                <span className={`status ${ticket.status === "RESOLVED" ? "delivered" : "preparing"}`}>
+                  {ticket.status === "RESOLVED" ? "Resolved" : "Open"}
+                </span>
+              </div>
+              <p>{ticket.message}</p>
+              {ticket.replies.length > 0 && (
+                <div style={{ margin: "8px 0" }}>
+                  {ticket.replies.map((reply) => (
+                    <p key={reply.id} style={{ margin: "4px 0" }}>
+                      <strong>{reply.authorRole === "CUSTOMER" ? ticket.customerName : reply.authorRole === "RESTAURANT" ? ticket.restaurantName : "Admin"}</strong>: {reply.message}
+                      <span className="muted"> · {timeAgo(reply.createdAt)}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                <input
+                  style={{ flex: 1, minWidth: 200 }}
+                  placeholder="Write a reply"
+                  value={helpReplyText[ticket.id] ?? ""}
+                  onChange={(e) => setHelpReplyText((prev) => ({ ...prev, [ticket.id]: e.target.value }))}
+                />
+                <button className="action accept" onClick={() => void replyHelpTicket(ticket.id)}>Reply</button>
+                <button className="action" onClick={() => void setHelpTicketStatus(ticket.id, ticket.status === "OPEN" ? "RESOLVED" : "OPEN")}>
+                  {ticket.status === "OPEN" ? "Mark resolved" : "Reopen"}
+                </button>
+              </div>
+            </article>
+          ))}
         </section>
       )}
     </>

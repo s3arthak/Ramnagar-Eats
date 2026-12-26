@@ -7,11 +7,14 @@ import { AppLogo } from "./AppLogo";
 import { getSocket } from "../lib/socket";
 import type { Order, RestaurantProfile } from "../lib/types";
 import { api } from "../lib/api";
+import { enableRestaurantAlerts, attachForegroundListener, startAlarm, stopAlarm } from "../utils/orderAlerts";
 
 export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { children: React.ReactNode; restaurant: RestaurantProfile | null; onRestaurantChange: (restaurant: RestaurantProfile) => void; isAdmin: boolean }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [newOrders, setNewOrders] = useState(0);
+  const [alarmOn, setAlarmOn] = useState(false);
+  const [alarmBlocked, setAlarmBlocked] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem("re-order-sound") !== "off");
 
@@ -20,7 +23,9 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
     const refresh = async () => {
       try {
         const data = await api.get<{ orders: Order[] }>("/restaurant/orders");
-        setNewOrders(data.orders.filter((order) => order.status === "PLACED").length);
+        const placed = data.orders.filter((order) => order.status === "PLACED").length;
+        setNewOrders(placed);
+        if (placed === 0) stopAlarm();
       } catch {
         /* keep current count */
       }
@@ -54,9 +59,16 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
     const onOrderUpdated = () => void refresh();
     getSocket().on("order:new", onNewOrder);
     getSocket().on("order:updated", onOrderUpdated);
+
+    const detachForeground = attachForegroundListener((orderId) => {
+      startAlarm(orderId);
+      void refresh();
+    });
+
     return () => {
       getSocket().off("order:new", onNewOrder);
       getSocket().off("order:updated", onOrderUpdated);
+      detachForeground();
     };
   }, [isAdmin]);
 
@@ -81,6 +93,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
     ["/orders", "▤", "Orders"],
     ["/menu", "☷", "Menu"],
     ["/notifications", "🔔", "Notifications"],
+    ["/help", "❓", "Help"],
     ["/restaurant", "⌖", "Restaurant"],
   ];
   if (isAdmin) links.push(["/admin", "⚙", "Admin"]);
@@ -124,6 +137,28 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
           <button onClick={toggleSound} aria-pressed={soundOn}>
             {soundOn ? "Order sound on" : "Order sound off"}
           </button>
+          <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+            <button
+              className="action accept"
+              onClick={async () => {
+                const status = await enableRestaurantAlerts();
+                setAlarmOn(status === "granted");
+                setAlarmBlocked(status === "denied");
+              }}
+            >
+              {alarmOn ? "Order alarm on" : "Turn on order alarm"}
+            </button>
+            {alarmOn && (
+              <button className="action" onClick={() => { const a = new Audio("/assets/new-order.wav"); a.volume = 1; void a.play(); }}>
+                Test sound
+              </button>
+            )}
+            {alarmBlocked && (
+              <small style={{ color: "#ffb4a8" }}>
+                Notifications are blocked. Enable them in browser settings to receive order alerts.
+              </small>
+            )}
+          </div>
         </div>
       </aside>
       <main>

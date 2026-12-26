@@ -233,3 +233,32 @@ aside nav a:hover{color:#fff}
   .order-tile-foot { flex-direction: column; gap: 8px; align-items: stretch; }
   .order-tile-foot > span { text-align: center; }
 }
+
+/* Mobile polish: keep every restaurant page readable without horizontal zoom */
+@media (max-width: 720px) {
+  main { padding: 56px 14px 24px; }
+  header { flex-direction: column; align-items: flex-start; gap: 6px; }
+  h1 { font-size: 24px; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .table { min-width: 0; }
+  .table-header, .table-row { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
+  .table-header { display: none; }
+  .table-row { border-top: 1px solid #edf1ed; }
+  .form-grid { grid-template-columns: 1fr; }
+  .wide { grid-column: auto; }
+  .admin-tabs { width: 100%; flex-wrap: wrap; }
+  .admin-tabs button { flex: 1 1 auto; }
+  .menu-layout { grid-template-columns: 1fr; }
+  .login-page { grid-template-columns: 1fr; }
+  .login-panel { padding: 56px 24px; }
+  .login-form { padding: 40px 20px; }
+  .item-row { grid-template-columns: auto 1fr auto; }
+  .item-category { display: none; }
+  .order-tile-foot { flex-direction: column; gap: 10px; align-items: stretch; }
+  .order-tile-actions { justify-content: flex-end; }
+  .service-area-form { padding: 16px; }
+}
+@media (max-width: 420px) {
+  .stats { grid-template-columns: 1fr; }
+  h1 { font-size: 22px; }
+}

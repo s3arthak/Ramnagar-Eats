@@ -35,7 +35,7 @@ const secret = () => process.env.JWT_SECRET ?? "local-development-secret-change-
 
 // Admin account whose OTP may be shown on the login screen in production so the
 // platform owner can sign in without a real inbox. Keep this address private.
-const ADMIN_EMAIL = "ramnagareats6006@admin.com";
+const ADMIN_EMAIL = "ramnagareats@gmail.com";
 
 /** One-time token proving the email passed OTP verification. */
 function signRegistrationToken(email: string) {
@@ -273,7 +273,7 @@ async function fetchGoogleProfile(accessToken: string): Promise<GoogleProfile> {
     const role = (roleMap[app] as any) ?? "CUSTOMER";
     // Look up by email+role so the same email can have separate customer/rider/restaurant accounts.
     // For restaurant/rider apps, also check for ADMIN role — the admin email
-    // (ramnagareats@admin.com) should route to admin regardless of which app
+    // (ramnagareats@gmail.com) should route to admin regardless of which app
     // initiates Google OAuth. CUSTOMER-only matches are excluded to avoid
     // returning the wrong account type.
     let user: InstanceType<typeof User> | null = null;

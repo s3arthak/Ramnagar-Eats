@@ -26,12 +26,10 @@ function areaLabel(address: string): string {
   return parts.length >= 2 ? parts.slice(-2).join(", ") : parts[0] || "Ramnagar, Jammu";
 }
 
-/** Keep only the useful part of a saved address for the header. */
+/** Show the person's real saved full address dynamically. */
 function shortAddress(address: Address): string {
-  const area = address.locality?.trim() || address.formattedAddress.split(",").map((part) => part.trim()).filter(Boolean)[0] || address.label;
-  const trimmed = area.length > 28 ? `${area.slice(0, 27)}…` : area;
-  if (address.label && address.label.toLowerCase() !== trimmed.toLowerCase()) return `${address.label} · ${trimmed}`;
-  return trimmed;
+  const full = address.formattedAddress?.trim() || address.label;
+  return full;
 }
 
 export function LocationProvider({ children }: { children: ReactNode }) {

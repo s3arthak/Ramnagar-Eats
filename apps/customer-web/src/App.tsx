@@ -39,6 +39,7 @@ const OrderSuccessPage = lazy(() => import("./pages/OrderSuccessPage").then((m) 
 const OrdersPage = lazy(() => import("./pages/OrdersPage").then((m) => ({ default: m.OrdersPage })));
 const OrderDetailPage = lazy(() => import("./pages/OrderDetailPage").then((m) => ({ default: m.OrderDetailPage })));
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
 
 function PageFallback() {
   return <AppLoader variant="fullscreen" text="Loading…" />;
@@ -149,6 +150,16 @@ function Shell() {
               <Layout>
                 <RequireAuth>
                   <ProfilePage />
+                </RequireAuth>
+              </Layout>
+            }
+          />
+          <Route
+            path="/help"
+            element={
+              <Layout>
+                <RequireAuth>
+                  <HelpPage />
                 </RequireAuth>
               </Layout>
             }

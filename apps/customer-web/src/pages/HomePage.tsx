@@ -74,9 +74,9 @@ export function HomePage() {
             <Link className="home-loc" to="/addresses" aria-label={`Delivery address: ${place.label}`}>
               <span className="home-loc-label">
                 <MapPin size={20} />
-                <span className="home-loc-text">{place.label}</span>
+                <span className="home-loc-text">Home</span>
               </span>
-              {place.pincode && <small className="home-loc-pincode">{place.pincode}</small>}
+              <small className="home-loc-pincode">{place.label}</small>
             </Link>
           </div>
           <h1 className="home-hero-title">
@@ -84,7 +84,7 @@ export function HomePage() {
             <span className="home-hero-title-line home-hero-title-highlight">today?</span>
           </h1>
           <p className="home-hero-subtitle">
-            Explore restaurants delivering to {place.label}. Fresh, delicious food brought to your door.
+            {place.label}
           </p>
           <form className="home-search" onSubmit={submitSearch} role="search">
             <div className="search-wrap">

@@ -43,10 +43,10 @@ function bannerDto(banner: any) {
 
 async function optimizeBanner(buffer: Buffer): Promise<Buffer> {
   let quality = 80;
-  let output = await sharp(buffer).rotate().resize({ width: 1024, withoutEnlargement: true }).webp({ quality }).toBuffer();
+  let output = await sharp(buffer).rotate().resize(1024, 512, { fit: "cover" }).webp({ quality }).toBuffer();
   while (output.length > 150 * 1024 && quality > 40) {
     quality -= 5;
-    output = await sharp(buffer).rotate().resize({ width: 1024, withoutEnlargement: true }).webp({ quality }).toBuffer();
+    output = await sharp(buffer).rotate().resize(1024, 512, { fit: "cover" }).webp({ quality }).toBuffer();
   }
   return output;
 }

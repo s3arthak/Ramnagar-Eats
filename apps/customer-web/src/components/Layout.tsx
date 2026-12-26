@@ -91,9 +91,6 @@ function BottomNav({ cartCount, onOpenCart }: { cartCount: number; onOpenCart: (
       <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>
         <House size={21} /> Food
       </NavLink>
-      <NavLink to="/restaurants" className={({ isActive }) => (isActive ? "active" : "")}>
-        <Search size={21} /> Search
-      </NavLink>
       <NavLink to="/orders" className={({ isActive }) => (isActive ? "active" : "")}>
         <ClipboardList size={21} /> Orders
       </NavLink>
