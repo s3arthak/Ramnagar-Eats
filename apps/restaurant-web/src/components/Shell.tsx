@@ -23,13 +23,37 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
         /* keep current count */
       }
     };
+    const playNewOrderSound = () => {
+      try {
+        const AudioContextCtor = (window as any).AudioContext || (window as any).webkitAudioContext;
+        if (!AudioContextCtor) return;
+        const context = new AudioContextCtor();
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = 880;
+        gain.gain.setValueAtTime(0.12, context.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.4);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.4);
+        oscillator.onended = () => void context.close();
+      } catch {
+        /* sound is best-effort */
+      }
+    };
     void refresh();
-    const onOrderEvent = () => void refresh();
-    getSocket().on("order:new", onOrderEvent);
-    getSocket().on("order:updated", onOrderEvent);
+    const onNewOrder = () => {
+      playNewOrderSound();
+      void refresh();
+    };
+    const onOrderUpdated = () => void refresh();
+    getSocket().on("order:new", onNewOrder);
+    getSocket().on("order:updated", onOrderUpdated);
     return () => {
-      getSocket().off("order:new", onOrderEvent);
-      getSocket().off("order:updated", onOrderEvent);
+      getSocket().off("order:new", onNewOrder);
+      getSocket().off("order:updated", onOrderUpdated);
     };
   }, [isAdmin]);
 
