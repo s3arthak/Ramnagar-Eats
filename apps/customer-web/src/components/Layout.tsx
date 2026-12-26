@@ -72,25 +72,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <footer className="footer">
-        <div className="footer-grid">
-          <div className="footer-brand">
-            <AppLogo size="md" />
-            <strong>Ramnagar <b>Eats</b></strong>
-            <p>Local food from independent kitchens, delivered fast to your door.</p>
-          </div>
-          <nav className="footer-links" aria-label="Footer">
-            <Link to="/restaurants">Browse restaurants</Link>
-            <Link to="/orders">Order status</Link>
-            <Link to="/profile">My profile</Link>
-            <Link to="/addresses">Saved addresses</Link>
-          </nav>
-          <div className="footer-support">
-            <strong>Need help?</strong>
-            <p>Call the restaurant from your order page, or open the order to see its latest status.</p>
-            <p className="footer-small">Orders are packed with ❤ by local kitchens in your neighbourhood.</p>
-          </div>
+        <div className="footer-brand">
+          <AppLogo size="sm" />
+          <strong>Ramnagar <b>Eats</b></strong>
         </div>
-        <p className="footer-bottom">© {new Date().getFullYear()} Ramnagar Eats · Delivering happiness, one meal at a time.</p>
+        <p className="footer-bottom">© {new Date().getFullYear()} Ramnagar Eats</p>
+        <p className="footer-small">Order food at your doorstep.</p>
       </footer>
       <BottomNav cartCount={itemCount} onOpenCart={() => setDrawerOpen(true)} />
     </div>
