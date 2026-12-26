@@ -1,89 +1,154 @@
 /**
- * Web Push notification service using VAPID (free, no third-party service needed).
+ * FCM push notification service (Plan 13).
  *
- * VAPID keys are generated once and stored in env vars:
- *   VAPID_PUBLIC_KEY  — sent to the browser
- *   VAPID_PRIVATE_KEY — kept server-side only
- *   VAPID_SUBJECT     — mailto: or https:// URL for the push service
- *
- * Generate keys once with: npx web-push generate-vapid-keys
+ * Uses Firebase Admin Messaging and server-only credentials from
+ * backend/src/services/firebase.ts. When Firebase Admin is not configured,
+ * sending is a no-op and mobile/web ordering keeps working.
  */
 
-import webPush from "web-push";
-import { PushSubscription } from "../models/PushSubscription.js";
+import { getMessaging } from "firebase-admin/messaging";
+import { NotificationAudit } from "../models/NotificationAudit.js";
+import { PushToken } from "../models/PushToken.js";
+import { User } from "../models/User.js";
+import { getFirebaseApp, isFirebaseAdminConfigured } from "./firebase.js";
+import {
+  INVALID_TOKEN_CODES,
+  NOTIFICATION_TYPES,
+  safeNotificationUrl,
+  type NotificationType,
+} from "../utils/notification.js";
 
-const vapidPublicKey = process.env.VAPID_PUBLIC_KEY ?? "";
-const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY ?? "";
-const vapidSubject = process.env.VAPID_SUBJECT ?? "mailto:admin@ramnagareats.test";
-
-let configured = false;
-
-function ensureConfigured() {
-  if (configured) return;
-  if (!vapidPublicKey || !vapidPrivateKey) {
-    console.warn("[push] VAPID keys not configured — push notifications are disabled");
-    return;
-  }
-  webPush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-  configured = true;
-}
-
-export function getVapidPublicKey(): string {
-  return vapidPublicKey;
-}
-
-export function isPushEnabled(): boolean {
-  return Boolean(vapidPublicKey && vapidPrivateKey);
-}
-
-interface PushPayload {
+export interface PushPayload {
+  type?: NotificationType;
   title: string;
   body: string;
-  icon?: string;
-  badge?: string;
   url?: string;
   tag?: string;
 }
 
-/** Send a push notification to all subscriptions of a user. */
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
-  ensureConfigured();
-  if (!configured) return;
+export interface PushSendResult {
+  targeted: number;
+  sent: number;
+  failed: number;
+  removed: number;
+}
 
-  const subscriptions = await PushSubscription.find({ userId }).lean();
-  if (subscriptions.length === 0) return;
+const MAX_TITLE = 80;
+const MAX_BODY = 200;
+const MAX_TAG = 120;
+const BATCH_SIZE = 500;
 
-  const notificationPayload = JSON.stringify({
-    title: payload.title,
-    body: payload.body,
-    icon: payload.icon ?? "/icon-192.png",
-    badge: payload.badge ?? "/icon-192.png",
-    url: payload.url ?? "/",
-    tag: payload.tag ?? "ramnagar-eats",
-  });
+/** Push delivery is enabled when Firebase Admin credentials are configured. */
+export function isPushEnabled(): boolean {
+  return isFirebaseAdminConfigured() && Boolean(getFirebaseApp());
+}
 
-  const results = await Promise.allSettled(
-    subscriptions.map(async (sub) => {
-      try {
-        await webPush.sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: { p256dh: sub.p256dh, auth: sub.auth },
-          },
-          notificationPayload,
-        );
-      } catch (error: any) {
-        // 404 or 410 = subscription expired/invalid — remove it.
-        if (error?.statusCode === 404 || error?.statusCode === 410) {
-          await PushSubscription.deleteOne({ endpoint: sub.endpoint }).catch(() => {});
-        }
-        throw error;
-      }
-    }),
-  );
+function buildData(payload: PushPayload): Record<string, string> {
+  const type: NotificationType = payload.type && NOTIFICATION_TYPES.includes(payload.type) ? payload.type : "ORDER_UPDATE";
+  const title = payload.title.trim().slice(0, MAX_TITLE) || "Ramnagar Eats";
+  const body = payload.body.trim().slice(0, MAX_BODY);
+  const url = safeNotificationUrl(payload.url);
+  const tag = (payload.tag || `ramnagar-${type.toLowerCase()}`).trim().slice(0, MAX_TAG) || "ramnagar-eats";
+  return { type, title, body, url, tag };
+}
 
-  const failed = results.filter((r) => r.status === "rejected").length;
-  if (failed > 0) {
-    console.warn(`[push] ${failed}/${subscriptions.length} notifications failed for user ${userId}`);
+async function sendToTokens(tokens: string[], payload: PushPayload): Promise<PushSendResult> {
+  const empty: PushSendResult = { targeted: tokens.length, sent: 0, failed: 0, removed: 0 };
+  if (tokens.length === 0) return empty;
+
+  const app = getFirebaseApp();
+  if (!app) return empty;
+
+  const messaging = getMessaging(app);
+  const data = buildData(payload);
+  const invalidTokens: string[] = [];
+  let sent = 0;
+  let failed = 0;
+
+  for (let index = 0; index < tokens.length; index += BATCH_SIZE) {
+    const batch = tokens.slice(index, index + BATCH_SIZE);
+    try {
+      const response = await messaging.sendEachForMulticast({ tokens: batch, data });
+      sent += response.successCount;
+      failed += response.failureCount;
+      response.responses.forEach((result, resultIndex) => {
+        if (result.success) return;
+        const code = result.error?.code ?? "";
+        if (INVALID_TOKEN_CODES.has(code)) invalidTokens.push(batch[resultIndex]);
+      });
+    } catch (error) {
+      failed += batch.length;
+      console.warn("[push] FCM batch failed:", error instanceof Error ? error.message : "unknown error");
+    }
   }
+
+  let removed = 0;
+  if (invalidTokens.length > 0) {
+    const deletion = await PushToken.deleteMany({ token: { $in: invalidTokens } }).catch(() => null);
+    removed = deletion?.deletedCount ?? 0;
+  }
+
+  if (failed > 0) {
+    console.warn(`[push] ${failed}/${tokens.length} FCM sends failed`);
+  }
+  return { targeted: tokens.length, sent, failed, removed };
+}
+
+/** Send an order/status/announcement notification to every token of one user. */
+export async function sendPushToUser(
+  userId: string,
+  payload: PushPayload,
+  options: { ignorePreferences?: boolean } = {},
+): Promise<PushSendResult> {
+  if (!isPushEnabled()) return { targeted: 0, sent: 0, failed: 0, removed: 0 };
+
+  const type = payload.type ?? "ORDER_UPDATE";
+  if (type === "PROMOTION" && !options.ignorePreferences) {
+    const user = await User.findById(userId).select("notificationPrefs").lean();
+    if (!user?.notificationPrefs?.promotions) return { targeted: 0, sent: 0, failed: 0, removed: 0 };
+  }
+
+  const tokens = await PushToken.find({ userId }).select("token").lean();
+  return sendToTokens(tokens.map((row) => row.token), { ...payload, type });
+}
+
+/** Send an announcement or promotion to eligible CUSTOMER tokens. */
+export async function sendPushToCustomers(payload: PushPayload): Promise<PushSendResult & { recipients: number }> {
+  if (!isPushEnabled()) return { targeted: 0, sent: 0, failed: 0, removed: 0, recipients: 0 };
+
+  const type = payload.type ?? "ANNOUNCEMENT";
+  const userFilter: Record<string, unknown> = { role: "CUSTOMER" };
+  if (type === "PROMOTION") userFilter["notificationPrefs.promotions"] = true;
+
+  const userIds = await User.find(userFilter).distinct("_id");
+  if (userIds.length === 0) return { targeted: 0, sent: 0, failed: 0, removed: 0, recipients: 0 };
+
+  const tokens = await PushToken.find({ userId: { $in: userIds } }).select("userId token").lean();
+  const result = await sendToTokens(tokens.map((row) => row.token), { ...payload, type });
+  return { ...result, recipients: new Set(tokens.map((row) => row.userId.toString())).size };
+}
+
+/** Record an admin send attempt for audit (no tokens or payload extras). */
+export async function recordAdminNotificationAudit(input: {
+  sentBy: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  url: string;
+  test: boolean;
+  result: PushSendResult;
+}) {
+  const data = buildData({ type: input.type, title: input.title, body: input.body, url: input.url });
+  return NotificationAudit.create({
+    sentBy: input.sentBy,
+    type: data.type as NotificationType,
+    title: data.title,
+    body: data.body,
+    url: data.url,
+    test: input.test,
+    targeted: input.result.targeted,
+    sent: input.result.sent,
+    failed: input.result.failed,
+    removed: input.result.removed,
+  });
 }

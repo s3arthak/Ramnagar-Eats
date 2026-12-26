@@ -18,6 +18,11 @@ process.env.JWT_SECRET = "test-secret";
 process.env.OTP_DELIVERY = "console";
 // Keep the resend cooldown short so consecutive OTP flows in the suite are not blocked.
 process.env.OTP_RESEND_COOLDOWN_MS = "100";
+// Tests never call a real Firebase project. Identity mapping is tested directly.
+// Set empty values (not delete) so dotenv does not reload them from backend/.env.
+process.env.FIREBASE_PROJECT_ID = "";
+process.env.FIREBASE_SERVICE_ACCOUNT_JSON = "";
+process.env.GOOGLE_APPLICATION_CREDENTIALS = "";
 
 let passed = 0;
 let failed = 0;
@@ -58,6 +63,10 @@ async function main() {
   const { Restaurant } = await import("../src/models/Restaurant.js");
   const { Coupon } = await import("../src/models/Coupon.js");
   const { Otp } = await import("../src/models/Otp.js");
+  const { User } = await import("../src/models/User.js");
+  const { resolveCustomerIdentity } = await import("../src/services/customer-identity.js");
+  const { PushToken } = await import("../src/models/PushToken.js");
+  const { normalizeNotificationUrl, safeNotificationUrl } = await import("../src/utils/notification.js");
 
   await seedDatabase(process.env.MONGODB_URI);
   const { server, io } = createAppServer();
@@ -277,6 +286,50 @@ async function main() {
 
     const meAfter = await request(base, "/api/v1/auth/me", {}, customerToken);
     check("token survives refresh (stateless session persists)", meAfter.status === 200 && meAfter.body.user.id === me.body.user.id);
+
+    // ---------- Firebase Phone identity mapping (token verification is live-only) ----------
+    const firebaseNoToken = await request(base, "/api/v1/auth/firebase", { method: "POST", body: JSON.stringify({}) });
+    check("Firebase sign-in rejects a missing ID token", firebaseNoToken.status === 400 && firebaseNoToken.body.code === "VALIDATION_ERROR");
+    const firebaseUnconfigured = await request(base, "/api/v1/auth/firebase", { method: "POST", body: JSON.stringify({ idToken: "not-a-real-firebase-token-1234567890" }) });
+    check("Firebase sign-in reports disabled when Admin SDK is not configured", firebaseUnconfigured.status === 503 && firebaseUnconfigured.body.code === "FIREBASE_NOT_CONFIGURED", JSON.stringify(firebaseUnconfigured.body));
+    const badFirebaseOnProtected = await request(base, "/api/v1/auth/me", {}, "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.invalid");
+    check("protected endpoint rejects an invalid Firebase-style bearer token", badFirebaseOnProtected.status === 401 && badFirebaseOnProtected.body.code === "UNAUTHORIZED");
+
+    const firstPhone = await resolveCustomerIdentity({ uid: "fb-test-uid-1", phone: "+918800000001", name: "Phone Customer" });
+    check("verified phone creates one CUSTOMER account", firstPhone.isNew && firstPhone.user.role === "CUSTOMER" && firstPhone.user.phone === "+918800000001" && firstPhone.user.firebaseUid === "fb-test-uid-1", JSON.stringify(firstPhone.user));
+    const repeatPhone = await resolveCustomerIdentity({ uid: "fb-test-uid-1", phone: "+918800000001", name: "Phone Customer" });
+    const phoneCount = await User.countDocuments({ role: "CUSTOMER", phone: "+918800000001" });
+    check("repeat phone sign-in reuses the same customer", !repeatPhone.isNew && repeatPhone.user.id === firstPhone.user.id && phoneCount === 1);
+
+    const legacyPhone = await User.create({
+      name: "Legacy Phone Customer",
+      phone: "8800000002",
+      email: "legacyphone@customer.test",
+      passwordHash: "unused-test-hash",
+      role: "CUSTOMER",
+    });
+    const linkedPhone = await resolveCustomerIdentity({ uid: "fb-test-uid-2", phone: "+918800000002", name: "Ignored Name" });
+    check("existing customer with the same phone is linked, not duplicated", !linkedPhone.isNew && linkedPhone.user.id === legacyPhone.id && linkedPhone.user.phone === "+918800000002" && linkedPhone.user.firebaseUid === "fb-test-uid-2");
+
+    await User.create([
+      { name: "Duplicate A", phone: "8800000003", email: "dupa@customer.test", passwordHash: "x", role: "CUSTOMER" },
+      { name: "Duplicate B", phone: "+918800000003", email: "dupb@customer.test", passwordHash: "x", role: "CUSTOMER" },
+    ]);
+    let duplicateError: any = null;
+    try {
+      await resolveCustomerIdentity({ uid: "fb-test-uid-3", phone: "+918800000003", name: "Dup" });
+    } catch (error) {
+      duplicateError = error;
+    }
+    check("ambiguous duplicate phone accounts stop with a conflict", duplicateError?.status === 409 && duplicateError?.code === "ACCOUNT_CONFLICT");
+
+    let mismatchError: any = null;
+    try {
+      await resolveCustomerIdentity({ uid: "fb-test-uid-1", phone: "+918800000009", name: "Mismatch" });
+    } catch (error) {
+      mismatchError = error;
+    }
+    check("linked UID with a different phone stops with a conflict", mismatchError?.status === 409 && mismatchError?.code === "ACCOUNT_CONFLICT");
   }
 
   // ---------- Cross-role auth (same email across customer / rider / restaurant) ----------
@@ -519,17 +572,9 @@ async function main() {
     const invalidCoords = await request(base, "/api/v1/locations/serviceability?lat=999&lng=75.314854");
     check("invalid coordinates rejected", invalidCoords.status === 400);
 
-    // Reverse geocoding: bad input rejected without touching the geocoder.
-    const badReverse = await request(base, "/api/v1/locations/reverse-geocode", { method: "POST", body: JSON.stringify({ lat: 999, lng: 75.314854 }) });
-    check("reverse-geocode rejects invalid coordinates", badReverse.status === 400 && badReverse.body.code === "VALIDATION_ERROR");
-
-    // Geocoder outage: the endpoint degrades to a clear 502 instead of a 500.
-    const previousBase = process.env.GEOCODER_BASE_URL;
-    process.env.GEOCODER_BASE_URL = "http://127.0.0.1:1"; // unreachable — fails fast
-    const geocoderDown = await request(base, "/api/v1/locations/reverse-geocode", { method: "POST", body: JSON.stringify({ lat: 32.80674, lng: 75.314854 }) });
-    if (previousBase === undefined) delete process.env.GEOCODER_BASE_URL;
-    else process.env.GEOCODER_BASE_URL = previousBase;
-    check("reverse-geocode fails gracefully when the geocoder is unreachable", geocoderDown.status === 502 && geocoderDown.body.code === "GEOCODE_FAILED", JSON.stringify(geocoderDown.body));
+    // Reverse geocoding was removed with the map picker; it must not be reachable.
+    const removedReverse = await request(base, "/api/v1/locations/reverse-geocode", { method: "POST", body: JSON.stringify({ lat: 32.80674, lng: 75.314854 }) });
+    check("removed reverse-geocode endpoint returns 404", removedReverse.status === 404 && removedReverse.body.code === "NOT_FOUND", JSON.stringify(removedReverse.body));
   }
 
   // ---------- Location service area (admin-controlled, backend authority) ----------
@@ -751,12 +796,12 @@ async function main() {
     const orderDetail = await request(base, `/api/v1/orders/${orderId}`, {}, token);
     check("order detail loads", orderDetail.status === 200 && orderDetail.body.order.orderNumber === order.body.order.orderNumber);
 
-    // Route + dynamic ETA (geodesic fallback — tests run without a Mapbox token).
-    const route = await request(base, `/api/v1/orders/${orderId}/route`, {}, token);
-    check("route returns restaurant + delivery points", route.status === 200 && route.body.restaurant?.location?.lat != null && route.body.delivery?.location?.lat != null, JSON.stringify(route.body));
-    check("route returns a polyline between both points", route.body.route && route.body.route.polyline.length >= 2 && typeof route.body.eta?.minutes === "number", JSON.stringify(route.body.route ?? null));
-    check("route ETA is dynamic and finite", route.body.eta?.minutes >= 1 && typeof route.body.eta.distanceKm === "number");
-    check("route exposes the restaurant phone for the call button", typeof route.body.restaurant?.phone === "string");
+    // Live tracking was removed: the old route endpoint must not be reachable.
+    const removedRoute = await request(base, `/api/v1/orders/${orderId}/route`, {}, token);
+    check("removed order route endpoint returns 404", removedRoute.status === 404 && removedRoute.body.code === "NOT_FOUND", JSON.stringify(removedRoute.body));
+
+    const customerDetail = await request(base, `/api/v1/orders/${orderId}`, {}, token);
+    check("order detail keeps restaurant contact for support", typeof customerDetail.body.restaurantPhone === "string");
 
     const otherUserDetail = await request(base, `/api/v1/orders/${orderId}`, {}, other.body.token);
     check("another customer cannot read this order", otherUserDetail.status === 404);
@@ -1138,9 +1183,9 @@ async function main() {
     const goOnline = await request(base, "/api/v1/riders/status", { method: "POST", body: JSON.stringify({ status: "ONLINE" }) }, riderJwt);
     check("rider goes online after approval", goOnline.status === 200 && goOnline.body.riderStatus === "ONLINE");
 
-    // 7. Update location.
+    // 7. Live GPS upload was removed: the old location endpoint must not exist.
     const loc = await request(base, "/api/v1/riders/location", { method: "POST", body: JSON.stringify({ latitude: 32.80674, longitude: 75.314854 }) }, riderJwt);
-    check("rider location update accepted", loc.status === 200 && loc.body.received === true);
+    check("removed rider location endpoint returns 404", loc.status === 404 && loc.body.code === "NOT_FOUND", JSON.stringify(loc.body));
 
     // 8. Update profile.
     const patch = await request(base, "/api/v1/riders/me", { method: "PATCH", body: JSON.stringify({ vehicleType: "Scooter" }) }, riderJwt);
@@ -1191,6 +1236,7 @@ async function main() {
     // 15. Active delivery shows the order.
     const active = await request(base, "/api/v1/riders/delivery/active", {}, riderJwt);
     check("rider has active delivery", active.status === 200 && active.body.order?.orderNumber && active.body.order.restaurantPhone);
+    check("active delivery has no live-route payload", active.body.order.route === undefined && active.body.order.restaurantLocation === undefined);
 
     // 16. Rider arrives at restaurant.
     const arrived = await request(base, `/api/v1/riders/delivery/${orderId}/arrived`, { method: "POST" }, riderJwt);
@@ -1222,9 +1268,9 @@ async function main() {
     const noActiveAfter = await request(base, "/api/v1/riders/delivery/active", {}, riderJwt);
     check("no active delivery after delivery", noActiveAfter.body.order === null);
 
-    // 23. Rider route returns null when no active delivery.
-    const routeNull = await request(base, "/api/v1/riders/delivery/route", {}, riderJwt);
-    check("route returns null when no active delivery", routeNull.body.route === null);
+    // 23. Rider route endpoint was removed with live tracking.
+    const removedRiderRoute = await request(base, "/api/v1/riders/delivery/route", {}, riderJwt);
+    check("removed rider route endpoint returns 404", removedRiderRoute.status === 404 && removedRiderRoute.body.code === "NOT_FOUND", JSON.stringify(removedRiderRoute.body));
 
     // 24. Reject flow: place new order, auto-assign, rider rejects.
     const order2 = await request(base, "/api/v1/orders", {
@@ -1251,13 +1297,13 @@ async function main() {
     const customerAsRider = await request(base, "/api/v1/riders/me", {}, customer.body.token);
     check("customer blocked from rider routes", customerAsRider.status === 403);
 
-    // 26. Nearby riders (admin only).
+    // 26. Nearby riders endpoint was removed with live tracking.
     const admin = await loginUser("ramnagareats@admin.com", "ADMIN");
-    const nearby = await request(base, "/api/v1/riders/nearby?lat=32.80674&lng=75.314854", {}, admin.body.token);
-    check("admin can list nearby riders", nearby.status === 200 && Array.isArray(nearby.body.riders), JSON.stringify({ status: nearby.status, body: nearby.body, hasToken: Boolean(admin.body.token) }));
+    const nearby = await request(base, "/api/v1/riders/nearby?lat=32.80674&lng=75.314854", {}, riderJwt);
+    check("removed nearby riders endpoint returns 404", nearby.status === 404 && nearby.body.code === "NOT_FOUND", JSON.stringify(nearby.body));
 
     const customerNearby = await request(base, "/api/v1/riders/nearby?lat=32.80674&lng=75.314854", {}, customer.body.token);
-    check("customer blocked from nearby riders", customerNearby.status === 403);
+    check("customer blocked from removed nearby endpoint", customerNearby.status === 403);
 
     // 27. Admin rider management — list, approve, reject.
     const ridersList = await request(base, "/api/v1/admin/riders", {}, admin.body.token);
@@ -1282,6 +1328,76 @@ async function main() {
     // No-role rider login (rider1@test.test was registered earlier in this section).
     const riderNoRoleLogin = await loginUser("rider1@test.test");
     check("no-role: rider signs in without role param", riderNoRoleLogin.status === 200 && riderNoRoleLogin.body.isNew === false && riderNoRoleLogin.body.user.role === "RIDER", JSON.stringify(riderNoRoleLogin.body));
+  }
+
+  // ---------- Push tokens, preferences, admin send (Plans 12–15) ----------
+  console.log("\nPush registration and notification controls");
+  {
+    const pushConfig = await request(base, "/api/v1/push/config");
+    check("push config is public and reports FCM disabled without Admin config", pushConfig.status === 200 && pushConfig.body.provider === "fcm" && pushConfig.body.enabled === false, JSON.stringify(pushConfig.body));
+    const legacyVapid = await request(base, "/api/v1/push/vapid-public-key");
+    check("legacy VAPID endpoint is removed", legacyVapid.status === 404);
+    const noAuthToken = await request(base, "/api/v1/push/tokens", { method: "POST", body: JSON.stringify({ token: "fcm-test-token-missing-auth-0001" }) });
+    check("token registration requires authentication", noAuthToken.status === 401);
+    const noAuthStatus = await request(base, "/api/v1/push/status");
+    check("push status requires authentication", noAuthStatus.status === 401);
+    const noAuthPrefs = await request(base, "/api/v1/push/preferences");
+    check("preferences require authentication", noAuthPrefs.status === 401);
+
+    const pushCustomer = await registerUser("Push Customer", "push@customer.test");
+    const pushToken = pushCustomer.body.token;
+    const otherCustomer = await registerUser("Other Push Customer", "otherpush@customer.test");
+    const otherToken = otherCustomer.body.token;
+    const regA = await request(base, "/api/v1/push/tokens", { method: "POST", body: JSON.stringify({ token: "fcm-test-token-customer-device-a-0001", platform: "web", userAgent: "TestBrowser/1.0" }) }, pushToken);
+    check("authenticated user can register an FCM token", regA.status === 200 && regA.body.registered === true && typeof regA.body.tokenId === "string", JSON.stringify(regA.body));
+    const repeatA = await request(base, "/api/v1/push/tokens", { method: "POST", body: JSON.stringify({ token: "fcm-test-token-customer-device-a-0001", platform: "web" }) }, pushToken);
+    check("repeat token registration updates the same record", repeatA.status === 200 && repeatA.body.tokenId === regA.body.tokenId, JSON.stringify(repeatA.body));
+    const regSecond = await request(base, "/api/v1/push/tokens", { method: "POST", body: JSON.stringify({ token: "fcm-test-token-customer-device-b-0002" }) }, pushToken);
+    check("customer can register multiple device tokens", regSecond.status === 200 && regSecond.body.tokenId !== regA.body.tokenId);
+    const spoofReg = await request(base, "/api/v1/push/tokens", { method: "POST", body: JSON.stringify({ token: "fcm-test-token-spoof-owner-0003", userId: otherCustomer.body.user.id }) }, pushToken);
+    const spoofRow = await PushToken.findOne({ token: "fcm-test-token-spoof-owner-0003" }).lean();
+    check("token registration ignores a client-supplied user id", spoofReg.status === 200 && spoofRow?.userId.toString() === pushCustomer.body.user.id);
+    const statusA = await request(base, "/api/v1/push/status", {}, pushToken);
+    check("push status reports registered devices and preferences", statusA.status === 200 && statusA.body.tokenCount === 3 && statusA.body.registered === true && statusA.body.preferences.promotions === false, JSON.stringify(statusA.body));
+    const duplicateCount = await PushToken.countDocuments({ token: "fcm-test-token-customer-device-a-0001" });
+    check("repeat registration does not create duplicate records", duplicateCount === 1);
+
+    const otherDelete = await request(base, "/api/v1/push/tokens", { method: "DELETE", body: JSON.stringify({ token: "fcm-test-token-customer-device-a-0001" }) }, otherToken);
+    check("another customer cannot remove someone else's token", otherDelete.status === 200 && otherDelete.body.removed === false);
+    const stillThere = await PushToken.countDocuments({ token: "fcm-test-token-customer-device-a-0001", userId: pushCustomer.body.user.id });
+    check("protected token remains after a rejected delete", stillThere === 1);
+    const ownDelete = await request(base, "/api/v1/push/tokens", { method: "DELETE", body: JSON.stringify({ token: "fcm-test-token-customer-device-a-0001" }) }, pushToken);
+    check("customer can remove their own token", ownDelete.status === 200 && ownDelete.body.removed === true);
+    const afterDelete = await request(base, "/api/v1/push/status", {}, pushToken);
+    check("push status drops after token removal", afterDelete.status === 200 && afterDelete.body.tokenCount === 2);
+
+    const prefsDefault = await request(base, "/api/v1/push/preferences", {}, pushToken);
+    check("promotional preference defaults to off", prefsDefault.status === 200 && prefsDefault.body.preferences.promotions === false);
+    const prefsOn = await request(base, "/api/v1/push/preferences", { method: "PATCH", body: JSON.stringify({ promotions: true }) }, pushToken);
+    check("customer can turn promotional notifications on", prefsOn.status === 200 && prefsOn.body.preferences.promotions === true);
+    const prefsBad = await request(base, "/api/v1/push/preferences", { method: "PATCH", body: JSON.stringify({ promotions: "yes" }) }, pushToken);
+    check("invalid preference values are rejected", prefsBad.status === 400 && prefsBad.body.code === "VALIDATION_ERROR");
+    const otherPrefs = await request(base, "/api/v1/push/preferences", {}, otherToken);
+    check("preferences are scoped to the signed-in customer", otherPrefs.status === 200 && otherPrefs.body.preferences.promotions === false);
+
+    const customerSend = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hi", body: "Test", type: "ANNOUNCEMENT" }) }, pushToken);
+    check("non-admin cannot send notifications", customerSend.status === 403);
+    const adminLogin = await loginUser("ramnagareats@admin.com", "ADMIN");
+    const adminToken = adminLogin.body.token;
+    const adminBadBody = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "", body: "", type: "ANNOUNCEMENT" }) }, adminToken);
+    check("admin notification send validates title and body", adminBadBody.status === 400 && adminBadBody.body.code === "VALIDATION_ERROR");
+    const adminBadType = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hello", body: "Message", type: "SMS" }) }, adminToken);
+    check("admin notification send rejects unknown types", adminBadType.status === 400 && adminBadType.body.code === "VALIDATION_ERROR");
+    const adminBadUrl = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hello", body: "Message", type: "ANNOUNCEMENT", url: "https://evil.example/phish" }) }, adminToken);
+    check("admin notification send rejects external destinations", adminBadUrl.status === 400 && adminBadUrl.body.code === "INVALID_NOTIFICATION_URL");
+    const adminSafeUrl = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hello", body: "Message", type: "ANNOUNCEMENT", url: "/orders/123" }) }, adminToken);
+    check("admin notification send reports disabled FCM without crashing", adminSafeUrl.status === 503 && adminSafeUrl.body.code === "PUSH_NOT_CONFIGURED", JSON.stringify(adminSafeUrl.body));
+    const missingAdmin = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hello", body: "Message", type: "ANNOUNCEMENT" }) });
+    check("admin notification send requires authentication", missingAdmin.status === 401);
+
+    check("notification URL allowlist accepts internal order/profile routes", normalizeNotificationUrl("/orders/abc123") === "/orders/abc123" && normalizeNotificationUrl("/profile#notifications") === "/profile#notifications");
+    check("notification URL allowlist rejects external, protocol-relative, query and admin routes", normalizeNotificationUrl("https://evil.example") === null && normalizeNotificationUrl("//evil.example") === null && normalizeNotificationUrl("/orders?x=1") === null && normalizeNotificationUrl("/admin") === null);
+    check("unsafe notification URLs fall back to home", safeNotificationUrl("https://evil.example") === "/" && safeNotificationUrl("/profile#other") === "/");
   }
 
   // ---------- Real-time (Chunk 5) ----------
