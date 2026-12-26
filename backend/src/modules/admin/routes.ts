@@ -10,6 +10,7 @@ import { Order, ORDER_STATUSES } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
 import { getServiceArea, updateServiceArea } from "../../services/service-area.js";
+import { runReorderNotifications } from "../../services/reorder.js";
 import { isPushEnabled, recordAdminNotificationAudit, sendPushToCustomers, sendPushToUser } from "../../services/push.js";
 import { NOTIFICATION_TYPES, normalizeNotificationUrl } from "../../utils/notification.js";
 import { orderDto } from "../../utils/order-dto.js";
@@ -422,6 +423,14 @@ router.post(
       message: parsed.data.test ? "Test notification sent" : "Notification sent",
       result,
     });
+  }),
+);
+
+router.post(
+  "/reorder/run",
+  asyncHandler(async (_request, response) => {
+    const result = await runReorderNotifications();
+    return ok(response, { message: "Reorder notifications processed", ...result });
   }),
 );
 

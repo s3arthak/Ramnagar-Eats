@@ -21,6 +21,20 @@ async function start() {
   const { server } = createAppServer();
   server.listen(port, () => {
     console.info(`API listening at http://localhost:${port}`);
+    if (process.env.NODE_ENV !== "test") {
+      // Hourly check for orders delivered ~24h ago -> reorder push.
+      setInterval(() => {
+        import("./services/reorder.js")
+          .then((m) => m.runReorderNotifications())
+          .catch((error) => console.warn("[reorder] job failed:", error instanceof Error ? error.message : "unknown"));
+      }, 60 * 60 * 1000);
+      // Run once shortly after startup.
+      setTimeout(() => {
+        import("./services/reorder.js")
+          .then((m) => m.runReorderNotifications())
+          .catch(() => undefined);
+      }, 60_000);
+    }
   });
 
   const shutdown = async (signal: string) => {

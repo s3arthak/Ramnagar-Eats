@@ -61,6 +61,7 @@ router.patch(
     assertTransition(order.status, parsed.data.status, RESTAURANT_TRANSITIONS);
     order.status = parsed.data.status as OrderStatus;
     order.statusHistory.push({ status: order.status, at: new Date() });
+    if (order.status === "DELIVERED" && !order.deliveredAt) order.deliveredAt = new Date();
     await order.save();
     // Only the final delivered email is sent to customers (no status spam).
     if (order.status === "DELIVERED") {

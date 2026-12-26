@@ -46,6 +46,8 @@ const orderSchema = new Schema(
     statusHistory: { type: [{ status: { type: String, enum: ORDER_STATUSES }, at: Date }], default: [] },
     idempotencyKey: String,
     estimatedDeliveryAt: Date,
+    deliveredAt: { type: Date, default: null },
+    reorderNotificationSentAt: { type: Date, default: null },
     // --- Rider fields ---
     riderId: { type: Schema.Types.ObjectId, ref: "User" },
     deliveryOtp: { type: String },
