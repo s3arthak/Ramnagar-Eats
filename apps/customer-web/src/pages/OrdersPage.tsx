@@ -88,8 +88,8 @@ export function OrdersPage() {
         <button className="account-back" onClick={() => navigate(-1)} aria-label="Go back">
           ←
         </button>
-        <h1>MY ACCOUNT</h1>
-        <span className="account-help">ORDERS</span>
+        <h1>My account</h1>
+        <span className="account-help">Orders</span>
       </div>
       {notice && (
         <p className="notice" role="status">
@@ -150,9 +150,9 @@ export function OrdersPage() {
               </ul>
               <div className="order-stack-actions">
                 <button className="reorder-pill" disabled={reordering === order.id} onClick={() => void reorder(order)}>
-                  {reordering === order.id ? "ADDING…" : (
+                  {reordering === order.id ? "Adding…" : (
                     <>
-                      REORDER <ChevronRight size={15} />
+                      Reorder <ChevronRight size={15} />
                     </>
                   )}
                 </button>

@@ -45,7 +45,7 @@ export function ProfilePage() {
           <h2>{user.name}</h2>
           <p>{user.phone ?? "No phone added"}</p>
           {user.email && <p>{user.email}</p>}
-          <span className="badge badge--open">{user.role}</span>
+
         </div>
       </section>
 

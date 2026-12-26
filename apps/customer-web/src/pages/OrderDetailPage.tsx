@@ -15,12 +15,12 @@ import { useToast } from "../context/ToastContext";
 const STATUS_NOTIFY: Partial<Record<string, { title: string; body?: string }>> = {
   CONFIRMED: { title: "✅ Restaurant accepted your order", body: "The kitchen is getting ready for you." },
   PREPARING: { title: "👨‍🍳 Your food is being prepared" },
-  READY: { title: "📦 Your order is ready — waiting for rider" },
+  READY: { title: "Your order is ready. Waiting for rider." },
   RIDER_ASSIGNED: { title: "🛵 A rider has been assigned" },
   RIDER_ACCEPTED: { title: "🛵 Rider is heading to the restaurant" },
   PICKED_UP: { title: "🛵 Your order is out for delivery" },
   OUT_FOR_DELIVERY: { title: "🛵 Your rider is on the way" },
-  DELIVERED: { title: "🎉 Order delivered — enjoy!" },
+  DELIVERED: { title: "Order delivered. Enjoy!" },
   CANCELLED: { title: "This order was cancelled" },
 };
 
@@ -174,7 +174,7 @@ export function OrderDetailPage() {
           <p className="eyebrow">ORDER {order.orderNumber}</p>
           <h1>{order.restaurantName}</h1>
           <p className="listing-sub">
-            Placed {formatDateTime(order.createdAt)} · {order.paymentMethod === "COD" ? "Cash on Delivery" : "Card / UPI (test)"}
+            Placed {formatDateTime(order.createdAt)} · {order.paymentMethod === "COD" ? "Cash on Delivery" : "Card / UPI"}
           </p>
         </div>
         <span className={`status status--lg ${statusTone(order.status)}`}>{STATUS_LABELS[order.status]}</span>
@@ -192,7 +192,7 @@ export function OrderDetailPage() {
       {/* Rider info */}
       {(order.riderName || order.riderPhone) && (
         <div className="card" style={{ marginBottom: 16, borderLeft: '4px solid var(--saffron, #E8663C)' }}>
-          <p style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>YOUR RIDER</p>
+          <p style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1, color: 'var(--muted)', marginBottom: 6 }}>Your rider</p>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <User size={18} color="var(--saffron, #E8663C)" />
@@ -281,7 +281,7 @@ export function OrderDetailPage() {
               <MapPin size={15} /> {order.deliveryAddress.formattedAddress}, {order.deliveryAddress.pincode}
             </p>
             <p>
-              <Wallet size={15} /> {order.paymentMethod === "COD" ? "Pay at delivery" : "Paid via test payment"}
+              <Wallet size={15} /> {order.paymentMethod === "COD" ? "Pay at delivery" : "Paid online"}
             </p>
             <p>
               <span className="badge badge--neutral">Updated {timeAgo(order.createdAt)}</span>

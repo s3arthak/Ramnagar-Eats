@@ -152,7 +152,7 @@ export function LoginPage() {
             <div className="auth-form-inner">
               <div className="oauth-options">
                 <button className="oauth-option oauth-option--email" onClick={() => setStage("email")}>
-                  <Mail size={18} /> Continue with Email
+                  <Mail size={18} /> Continue with email
                 </button>
                 <button className="oauth-option oauth-option--google" onClick={startGoogle}>
                   <GoogleIcon /> Continue with Google
@@ -163,7 +163,7 @@ export function LoginPage() {
                 <button type="button" onClick={() => setStage("email")}>
                   Join the platform
                 </button>{" "}
-                — same flow.
+                Same flow.
               </p>
             </div>
           )}
@@ -206,7 +206,7 @@ export function LoginPage() {
               </label>
               {devCode && import.meta.env.DEV && (
                 <p className="notice notice--info dev-otp-hint" role="status">
-                  Development code: <b>{devCode}</b> — not shown in production.
+                  Development code: <b>{devCode}</b>
                 </p>
               )}
               {message && <p className="notice">{message}</p>}

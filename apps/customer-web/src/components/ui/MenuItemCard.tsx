@@ -201,7 +201,7 @@ function DishSheet({ item, onClose, onConfirm }: { item: MenuItem; onClose: () =
               {submitting ? "Adding…" : `Add to cart · ${inr(total)}`}
             </button>
           )}
-          {item.customizations.length > 0 && <small className="dish-sheet-hint">Customisable — options selected above</small>}
+          {item.customizations.length > 0 && <small className="dish-sheet-hint">Customisable. Options selected above.</small>}
         </div>
       </section>
     </div>

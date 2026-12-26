@@ -127,7 +127,7 @@ export function RestaurantPage() {
         <div className="restaurant-cover">
           {restaurant.coverImage ? <img src={restaurant.coverImage} alt="" onError={(event) => (event.currentTarget.style.display = "none")} /> : <span className="cover-emoji">{emoji}</span>}
           {restaurant.isPureVeg && <span className="pure-veg-tag">PURE VEG</span>}
-          {closed && <span className="closed-cover">TEMPORARILY CLOSED</span>}
+          {closed && <span className="closed-cover">Temporarily closed</span>}
         </div>
         <div className="restaurant-header">
           <div className="restaurant-header-copy">
@@ -287,7 +287,7 @@ export function RestaurantPage() {
         aria-label="Back to menu"
       >
         <BookOpen size={18} />
-        MENU
+        Menu
       </button>
 
       <section className="reviews-section">
@@ -298,7 +298,7 @@ export function RestaurantPage() {
         {!reviews ? (
           <Spinner label="Loading reviews…" />
         ) : reviews.summary.count === 0 ? (
-          <p className="notice notice--muted">No reviews yet — be the first to review after your order is delivered.</p>
+          <p className="notice notice--muted">No reviews yet. Be the first to review after your order is delivered.</p>
         ) : (
           <>
             <div className="reviews-breakdown" aria-label="Rating breakdown">

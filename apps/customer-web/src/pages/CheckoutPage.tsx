@@ -226,8 +226,8 @@ export function CheckoutPage() {
                 <input type="radio" name="payment" checked={paymentMethod === "MOCK"} onChange={() => setPaymentMethod("MOCK")} />
                 <CreditCard size={20} />
                 <span>
-                  <b>Card / UPI (test)</b>
-                  <small>Mock payment for local development</small>
+                  <b>Card / UPI</b>
+                  <small>Pay securely online</small>
                 </span>
               </label>
             </div>

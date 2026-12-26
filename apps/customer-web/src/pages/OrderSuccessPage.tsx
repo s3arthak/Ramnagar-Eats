@@ -83,7 +83,7 @@ export function OrderSuccessPage() {
               <Clock3 size={15} /> Estimated delivery: {order.estimatedDeliveryAt ? formatDateTime(order.estimatedDeliveryAt) : "as soon as possible"}
             </p>
             <p>
-              <Wallet size={15} /> Payment: {order.paymentMethod === "COD" ? "Cash on Delivery" : "Card / UPI (test)"} · {order.paymentStatus === "PAID" ? "Paid" : "Pay at delivery"}
+              <Wallet size={15} /> Payment: {order.paymentMethod === "COD" ? "Cash on Delivery" : "Card / UPI"} · {order.paymentStatus === "PAID" ? "Paid" : "Pay at delivery"}
             </p>
             <p>
               <MapPin size={15} /> {order.deliveryAddress.formattedAddress}, {order.deliveryAddress.pincode}

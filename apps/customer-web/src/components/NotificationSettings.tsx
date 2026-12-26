@@ -121,7 +121,7 @@ export function NotificationSettings() {
       ) : (
         <div className="notification-device-row">
           <p className="notification-copy">
-            Notifications turn on automatically on your first tap. If your browser shows a permission prompt, choose Allow — or tap below.
+            Notifications turn on automatically on your first tap. If your browser shows a permission prompt, choose Allow, or tap below.
           </p>
           <Button type="button" loading={busy === "enable"} disabled={busy !== ""} onClick={() => void enable()}>
             <Bell size={15} /> Enable notifications

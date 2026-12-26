@@ -84,7 +84,7 @@ export function HomePage() {
             <span className="home-hero-title-line home-hero-title-highlight">today?</span>
           </h1>
           <p className="home-hero-subtitle">
-            Explore restaurants delivering to {place.label} — fresh, delicious food brought to your door.
+            Explore restaurants delivering to {place.label}. Fresh, delicious food brought to your door.
           </p>
           <form className="home-search" onSubmit={submitSearch} role="search">
             <div className="search-wrap">

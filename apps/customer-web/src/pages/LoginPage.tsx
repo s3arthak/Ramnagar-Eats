@@ -184,7 +184,7 @@ export function LoginPage() {
     try {
       await register({ email: email.trim(), regToken, name: name.trim(), phone: phone.trim() || undefined, googleId });
       clearLoginDraft();
-      push("Account created — welcome!", { tone: "success" });
+      push("Account created. Welcome!", { tone: "success" });
       navigate(from, { replace: true });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create your account");
@@ -257,12 +257,12 @@ export function LoginPage() {
         )}
 
         {stage === "email" && (
-          <form onSubmit={sendOtp} className="auth-form-card" aria-label="Create account — email step">
+          <form onSubmit={sendOtp} className="auth-form-card" aria-label="Create account email step">
             <p className="eyebrow auth-eyebrow">NEW HERE</p>
             <h2 className="auth-title">{needsAccount ? "Create your account" : "Create an account"}</h2>
             {needsAccount && gemail ? (
               <p className="auth-copy">
-                We couldn&apos;t find an account for <strong>{gemail}</strong>. Enter your email, name and mobile below —
+                We couldn&apos;t find an account for <strong>{gemail}</strong>. Enter your email, name and mobile below.
                 we&apos;ll verify your email with a code, then you&apos;re in.
               </p>
             ) : (
@@ -326,7 +326,7 @@ export function LoginPage() {
             <p className="eyebrow auth-eyebrow">ALMOST THERE</p>
             <h2 className="auth-title">Tell us who you are</h2>
             <p className="auth-copy">
-              Your email <strong>{email}</strong> is verified. Add your details to finish — next time you sign in with one code.
+              Your email <strong>{email}</strong> is verified. Add your details to finish. Next time you sign in with one code.
             </p>
             <Input label="Your name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
             <Input label="Phone number (optional)" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="9876543210" autoComplete="tel" inputMode="tel" />

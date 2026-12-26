@@ -98,14 +98,14 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
-      <h1 className="login-title">🚴 Rider Login</h1>
+      <h1 className="login-title">Rider login</h1>
       <p className="login-subtitle">Deliver with Ramnagar Eats</p>
 
       <button className="login-google-btn" onClick={startGoogle}>
         <GoogleIcon /> Continue with Google
       </button>
 
-      <div className="login-divider">— or use email —</div>
+      <div className="login-divider">or use email</div>
 
       {step === "email" && (
         <>
@@ -115,7 +115,7 @@ export function LoginPage() {
           </div>
           {error && <p className="error-text">{error}</p>}
           <button className="btn btn-primary btn-block" onClick={sendCode} disabled={sending || !email}>
-            {sending ? "Sending…" : "Send Code"}
+            {sending ? "Sending…" : "Send code"}
           </button>
         </>
       )}
@@ -160,7 +160,7 @@ export function LoginPage() {
           </div>
           {error && <p className="error-text">{error}</p>}
           <button className="btn btn-primary btn-block" onClick={doRegister} disabled={sending || name.length < 2}>
-            {sending ? "Creating…" : "Create Account"}
+            {sending ? "Creating…" : "Create account"}
           </button>
         </>
       )}

@@ -22,7 +22,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Link className="location-button" to="/addresses" aria-label={`Delivery address: ${place.label}`}>
           <MapPin size={17} />
           <span>
-            <small>{hasSavedAddress ? "DELIVERING TO" : "DELIVERING IN"}</small>
+            <small>{hasSavedAddress ? "Delivering to" : "Delivering in"}</small>
             {place.label}
           </span>
         </Link>
@@ -75,7 +75,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="footer-grid">
           <div className="footer-brand">
             <img className="brand-logo" src="/logo-mark.svg" alt="" width="52" height="52" />
-            <strong>RAMNAGAR <b>EATS</b></strong>
+            <strong>Ramnagar <b>Eats</b></strong>
             <p>Local food from independent kitchens, delivered fast to your door.</p>
           </div>
           <nav className="footer-links" aria-label="Footer">
