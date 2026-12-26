@@ -1,34 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, BellOff, Megaphone } from "lucide-react";
+import { Bell, BellOff } from "lucide-react";
 import {
   disablePushNotifications,
   enablePushNotifications,
   getPushStatus,
   getPushSupport,
-  updateNotificationPreferences,
   type PushStatus,
   type PushSupport,
 } from "../lib/push";
 import { Button } from "./ui/Button";
 import { useToast } from "../context/ToastContext";
 
-/**
- * Account notification controls (Plans 12–14).
- * Browser permission is requested only after the user taps Enable.
- */
 export function NotificationSettings() {
   const { push: toast } = useToast();
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [status, setStatus] = useState<PushStatus | null>(null);
-  const [promotions, setPromotions] = useState(true);
-  const [busy, setBusy] = useState<"" | "enable" | "disable" | "pref">("");
+  const [busy, setBusy] = useState<"" | "enable" | "disable">("");
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
     const [nextSupport, nextStatus] = await Promise.all([getPushSupport(), getPushStatus()]);
     setSupport(nextSupport);
     setStatus(nextStatus);
-    if (nextStatus) setPromotions(nextStatus.preferences.promotions);
   }, []);
 
   useEffect(() => {
@@ -49,7 +42,7 @@ export function NotificationSettings() {
     try {
       const result = await enablePushNotifications();
       if (result.ok) {
-        toast("Notifications are on for this device", { tone: "success" });
+        toast("Notifications are on", { tone: "success" });
       } else {
         setError(result.reason ?? "Could not enable notifications.");
       }
@@ -65,28 +58,10 @@ export function NotificationSettings() {
     setError("");
     try {
       await disablePushNotifications();
-      toast("Notifications are off for this device", { tone: "info" });
+      toast("Notifications are off", { tone: "info" });
       await refresh();
     } catch {
       setError("Could not turn off notifications. Try again.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function togglePromotions() {
-    if (busy || !status) return;
-    const next = !promotions;
-    setBusy("pref");
-    setError("");
-    setPromotions(next);
-    try {
-      const saved = await updateNotificationPreferences(next);
-      setPromotions(saved.promotions);
-      toast(saved.promotions ? "Promotional notifications on" : "Promotional notifications off", { tone: "info" });
-    } catch (caught) {
-      setPromotions(!next);
-      setError(caught instanceof Error ? caught.message : "Could not save notification preferences.");
     } finally {
       setBusy("");
     }
@@ -100,47 +75,29 @@ export function NotificationSettings() {
   return (
     <section id="notifications" className="profile-section notification-settings" aria-labelledby="notifications-title">
       <h3 id="notifications-title">Notifications</h3>
+      <p className="notification-copy">For better experience keep notifications on.</p>
 
       {!support ? (
-        <p className="notification-copy">Checking notification settings…</p>
+        <p className="notification-copy">Checking…</p>
       ) : unsupportedReason ? (
         <p className="notice notice--info" role="status">{unsupportedReason}</p>
       ) : blocked ? (
         <p className="notice notice--info" role="status">
-          Notifications are blocked in your browser. To re-enable them, open your browser site settings for this site, then return here.
+          Notifications are blocked. Allow them in browser settings.
         </p>
       ) : enabled ? (
         <div className="notification-device-row">
-          <p className="notification-copy">
-            <Bell size={15} aria-hidden="true" /> Notifications. Better experience and daily offers. Notifications are always on.
-          </p>
           <Button type="button" variant="secondary" loading={busy === "disable"} disabled={busy !== ""} onClick={() => void disable()}>
-            <BellOff size={15} /> Turn off on this device
+            <BellOff size={15} /> Turn off notifications
           </Button>
         </div>
       ) : (
         <div className="notification-device-row">
-          <p className="notification-copy">
-            Notifications turn on automatically on your first tap. If your browser shows a permission prompt, choose Allow, or tap below.
-          </p>
           <Button type="button" loading={busy === "enable"} disabled={busy !== ""} onClick={() => void enable()}>
-            <Bell size={15} /> Enable notifications
+            <Bell size={15} /> Turn on notifications
           </Button>
         </div>
       )}
-
-      <label className="notification-pref">
-        <input
-          type="checkbox"
-          checked={promotions}
-          disabled={!status || busy !== ""}
-          onChange={() => void togglePromotions()}
-        />
-        <span>
-          <strong><Megaphone size={14} aria-hidden="true" /> Offers and promotions</strong>
-          <small>On by default. You can turn offers off anytime. Order updates are separate.</small>
-        </span>
-      </label>
 
       {error && <p className="notice notice--error" role="alert">{error}</p>}
     </section>

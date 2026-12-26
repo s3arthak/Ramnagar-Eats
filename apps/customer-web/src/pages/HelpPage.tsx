@@ -109,9 +109,9 @@ export function HelpPage() {
         <h3>Ask a question</h3>
         <form className="profile-edit-form" onSubmit={(e) => void submit(e)}>
           <label>
-            Order (optional)
+            Order
             <select value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-              <option value="">General question</option>
+              <option value="">Select an order</option>
               {orders.map((order) => (
                 <option key={order.id} value={order.id}>
                   {order.orderNumber} · {order.restaurantName} · {formatDateTime(order.createdAt)}

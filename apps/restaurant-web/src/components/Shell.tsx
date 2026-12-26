@@ -7,7 +7,7 @@ import { AppLogo } from "./AppLogo";
 import { getSocket } from "../lib/socket";
 import type { Order, RestaurantProfile } from "../lib/types";
 import { api } from "../lib/api";
-import { enableRestaurantAlerts, attachForegroundListener, startAlarm, stopAlarm } from "../utils/orderAlerts";
+import { enableRestaurantAlerts, attachForegroundListener, startAlarm, stopAlarm, playTestAlarm } from "../utils/orderAlerts";
 
 export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { children: React.ReactNode; restaurant: RestaurantProfile | null; onRestaurantChange: (restaurant: RestaurantProfile) => void; isAdmin: boolean }) {
   const { user, logout } = useAuth();
@@ -40,7 +40,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
         const gain = context.createGain();
         oscillator.type = "sine";
         oscillator.frequency.value = 880;
-        gain.gain.setValueAtTime(0.12, context.currentTime);
+        gain.gain.setValueAtTime(0.35, context.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.4);
         oscillator.connect(gain);
         gain.connect(context.destination);
@@ -149,7 +149,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
               {alarmOn ? "Order alarm on" : "Turn on order alarm"}
             </button>
             {alarmOn && (
-              <button className="action" onClick={() => { const a = new Audio("/assets/new-order.wav"); a.volume = 1; void a.play(); }}>
+              <button className="action" onClick={() => playTestAlarm()}>
                 Test sound
               </button>
             )}

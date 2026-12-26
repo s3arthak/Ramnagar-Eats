@@ -258,6 +258,28 @@ export function AdminPage() {
     }
   }
 
+  async function createBanner(pushNow: boolean) {
+    if (!newBannerFile || !newBanner.title.trim() || !newBanner.description.trim()) {
+      setNotice("Image, title and description are required.");
+      return;
+    }
+    setSavingBanner(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", newBannerFile);
+      fd.append("title", newBanner.title.trim());
+      fd.append("description", newBanner.description.trim());
+      if (newBanner.deepLinkUrl.trim()) fd.append("deepLinkUrl", newBanner.deepLinkUrl.trim());
+      if (pushNow) fd.append("pushNow", "true");
+      await api.upload("/admin/notifications", fd);
+      setNewBanner({ title: "", description: "", deepLinkUrl: "" });
+      setNewBannerFile(null);
+      push(pushNow ? "Banner created and pushed" : "Banner created", { tone: "success" });
+      await loadBanners();
+    } catch (caught) { setNotice(caught instanceof Error ? caught.message : "Could not create banner"); }
+    finally { setSavingBanner(false); }
+  }
+
   async function toggleRestaurant(restaurant: AdminRestaurant) {
     try {
       await api.patch(`/admin/restaurants/${restaurant.id}`, { isActive: !restaurant.isActive });
@@ -781,25 +803,14 @@ export function AdminPage() {
               <input value={newBanner.deepLinkUrl} onChange={(e) => setNewBanner({ ...newBanner, deepLinkUrl: e.target.value })} />
             </label>
           </div>
-          <button className="action accept" disabled={savingBanner} onClick={async () => {
-            if (!newBannerFile || !newBanner.title.trim() || !newBanner.description.trim()) { setNotice("Image, title and description are required."); return; }
-            setSavingBanner(true);
-            try {
-              const fd = new FormData();
-              fd.append("file", newBannerFile);
-              fd.append("title", newBanner.title.trim());
-              fd.append("description", newBanner.description.trim());
-              if (newBanner.deepLinkUrl.trim()) fd.append("deepLinkUrl", newBanner.deepLinkUrl.trim());
-              await api.upload("/admin/notifications", fd);
-              setNewBanner({ title: "", description: "", deepLinkUrl: "" });
-              setNewBannerFile(null);
-              push("Banner created", { tone: "success" });
-              await loadBanners();
-            } catch (caught) { setNotice(caught instanceof Error ? caught.message : "Could not create banner"); }
-            finally { setSavingBanner(false); }
-          }}>
-            {savingBanner ? "Saving…" : "Create banner"}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="action accept" disabled={savingBanner} onClick={() => void createBanner(false)}>
+              {savingBanner ? "Saving…" : "Create banner"}
+            </button>
+            <button className="action" disabled={savingBanner} onClick={() => void createBanner(true)}>
+              {savingBanner ? "Saving…" : "Save & push"}
+            </button>
+          </div>
 
           <div className="service-area-intro" style={{ marginTop: 24 }}>
             <h3>Push banners</h3>

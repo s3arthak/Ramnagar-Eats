@@ -112,10 +112,17 @@ router.post(
 
       let user: InstanceType<typeof User> | null = null;
       if (parsed.data.role) {
-        // Role explicitly provided (e.g. cross-role tests, restaurant/rider apps):
-        // match by email + role strictly. Restaurant sign-in also accepts an
-        // ADMIN account so the owner can reach /admin with normal email OTP.
-        user = await User.findOne({ email, role: parsed.data.role });
+        // The platform admin email always signs in as ADMIN, even if a
+        // restaurant/customer account exists for the same address.
+        if (email === ADMIN_EMAIL) {
+          user = await User.findOne({ email, role: "ADMIN" });
+        }
+        if (!user) {
+          // Role explicitly provided (e.g. cross-role tests, restaurant/rider apps):
+          // match by email + role strictly. Restaurant sign-in also accepts an
+          // ADMIN account so the owner can reach /admin with normal email OTP.
+          user = await User.findOne({ email, role: parsed.data.role });
+        }
         if (!user && parsed.data.role === "RESTAURANT") {
           user = await User.findOne({ email, role: "ADMIN" });
         }
@@ -277,9 +284,12 @@ async function fetchGoogleProfile(accessToken: string): Promise<GoogleProfile> {
     // initiates Google OAuth. CUSTOMER-only matches are excluded to avoid
     // returning the wrong account type.
     let user: InstanceType<typeof User> | null = null;
-    if (app === "customer") {
+    if (email === ADMIN_EMAIL) {
+      user = await User.findOne({ email, role: "ADMIN" });
+    }
+    if (!user && app === "customer") {
       user = await User.findOne({ email, role: "CUSTOMER" });
-    } else {
+    } else if (!user) {
       user = await User.findOne({ email, role }) ?? await User.findOne({ email, role: "ADMIN" });
     }
     const isNew = !user;

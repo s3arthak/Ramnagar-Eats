@@ -81,7 +81,7 @@ export function HelpPage() {
       ) : tickets.length === 0 ? (
         <p className="muted">No customer queries yet.</p>
       ) : (
-        <section className="service-area-form">
+        <section className="service-area-form help-tickets">
           {tickets.map((ticket) => (
             <article key={ticket.id} style={{ borderBottom: "1px solid var(--line, #eee)", paddingBottom: 16, marginBottom: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>

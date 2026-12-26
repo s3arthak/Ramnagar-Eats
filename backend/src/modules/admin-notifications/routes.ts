@@ -101,6 +101,10 @@ router.post(
         description: z.string().trim().min(1).max(140),
         deepLinkUrl: z.string().trim().max(300).optional().default(""),
         restaurantId: z.string().optional(),
+        pushNow: z
+          .union([z.boolean(), z.string()])
+          .optional()
+          .transform((v) => v === true || v === "true" || v === "1"),
       })
       .safeParse(request.body);
     if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
@@ -130,6 +134,37 @@ router.post(
       deepLinkUrl: normalizedLink ?? "",
       isActive: true,
     });
+
+    if (parsed.data.pushNow) {
+      const log = await NotificationPushLog.create({
+        bannerId: banner._id,
+        restaurantId: banner.restaurantId,
+        pushedByUserId: request.user!.id,
+        pushedByRole: "ADMIN",
+        pushDateIst: istDateString(),
+        status: "QUEUED",
+      });
+      await NotificationBanner.findByIdAndUpdate(banner._id, { lastPushedAt: new Date(), $inc: { totalPushes: 1 } });
+      const deepLink = banner.deepLinkUrl || (banner.restaurantId ? `/restaurant/${banner.restaurantId}` : "/");
+      void (async () => {
+        try {
+          const result = await sendPushToCustomers({
+            type: "PROMOTION",
+            title: banner.title,
+            body: banner.description,
+            url: deepLink,
+            imageUrl: banner.imageUrl || undefined,
+            tag: `banner-${banner._id.toString()}`,
+          });
+          const status = result.failed > 0 && result.sent > 0 ? "PARTIAL" : result.failed > 0 && result.sent === 0 ? "FAILED" : "SENT";
+          await NotificationPushLog.findByIdAndUpdate(log._id, { status, recipientCount: result.recipients ?? 0, errorSummary: result.failed > 0 ? `${result.failed} device sends failed` : "" });
+        } catch (error) {
+          await NotificationPushLog.findByIdAndUpdate(log._id, { status: "FAILED", errorSummary: error instanceof Error ? error.message : "Unknown error" });
+        }
+      })();
+      response.status(202).json({ success: true, message: "Push queued", logId: log._id.toString(), banner: bannerDto(banner) });
+      return;
+    }
 
     return ok(response, { banner: bannerDto(banner), message: "Banner created" }, 201);
   }),

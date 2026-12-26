@@ -234,6 +234,26 @@ aside nav a:hover{color:#fff}
   .order-tile-foot > span { text-align: center; }
 }
 
+/* Status pills (help tickets, admin rows) */
+.status{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.3px;line-height:1.2;white-space:nowrap}
+.status.new,.status.preparing{background:#fff3e8;color:#9a4a12}
+.status.delivered{background:#e2f4ea;color:#1b7a4b}
+.status.cancelled{background:#fdeceb;color:#a33b2c}
+
+/* Help tickets */
+.help-tickets article{overflow-wrap:anywhere}
+.help-tickets article > p{font-size:13px;line-height:1.5;color:var(--ink)}
+.help-tickets input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px 11px;font:inherit;font-size:14px;background:#fff}
+@media(max-width:520px){
+  .help-tickets article > div:last-child{flex-direction:column;align-items:stretch}
+  .help-tickets article > div:last-child input{min-width:0;width:100%}
+  .help-tickets article > div:last-child .action{width:100%;justify-content:center}
+}
+
+/* Keep the whole restaurant app inside the mobile viewport */
+html,body{max-width:100%;overflow-x:hidden}
+img,table{max-width:100%}
+
 /* Mobile polish: keep every restaurant page readable without horizontal zoom */
 @media (max-width: 720px) {
   main { padding: 56px 14px 24px; }

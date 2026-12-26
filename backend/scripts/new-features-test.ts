@@ -89,7 +89,7 @@ async function main() {
   fd2.append("file", new Blob([img2], { type: "image/png" }), "banner.png");
   fd2.append("title", "Test Banner");
   fd2.append("description", "Desc");
-  fd2.append("pushNow", "false");
+  fd2.append("pushNow", "true");
   const nb = await fetch(`${base}/api/v1/restaurant/notifications`, { method: "POST", headers: { Authorization: `Bearer ${ownerToken}` }, body: fd2 });
   const nbBody = await nb.json();
   console.log("restaurant banner create", nb.status, nbBody?.banner?.id);
@@ -104,6 +104,7 @@ async function main() {
   fd3.append("file", new Blob([img2], { type: "image/png" }), "abanner.png");
   fd3.append("title", "Admin Banner");
   fd3.append("description", "Admin desc");
+  fd3.append("pushNow", "true");
   const ab = await fetch(`${base}/api/v1/admin/notifications`, { method: "POST", headers: { Authorization: `Bearer ${adminToken}` }, body: fd3 });
   const abBody = await ab.json();
   console.log("admin banner create", ab.status, abBody?.banner?.id);

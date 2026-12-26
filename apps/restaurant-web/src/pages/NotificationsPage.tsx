@@ -20,7 +20,7 @@ interface Quota {
   resetsAt: string;
 }
 
-const EMPTY_FORM = { title: "", description: "", deepLinkUrl: "", pushNow: false };
+const EMPTY_FORM = { title: "", description: "", deepLinkUrl: "" };
 
 export function NotificationsPage() {
   const { push } = useToast();
@@ -58,7 +58,7 @@ export function NotificationsPage() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  async function saveBanner() {
+  async function saveBanner(pushNow = false) {
     if (!form.title.trim() || !form.description.trim()) {
       setNotice("Title and description are required.");
       return;
@@ -83,9 +83,9 @@ export function NotificationsPage() {
         fd.append("title", form.title.trim());
         fd.append("description", form.description.trim());
         if (form.deepLinkUrl.trim()) fd.append("deepLinkUrl", form.deepLinkUrl.trim());
-        if (form.pushNow) fd.append("pushNow", "true");
+        if (pushNow) fd.append("pushNow", "true");
         await api.upload("/restaurant/notifications", fd);
-        push(form.pushNow ? "Banner created and pushed" : "Banner saved", { tone: "success" });
+        push(pushNow ? "Banner created and pushed" : "Banner saved", { tone: "success" });
       }
       setForm(EMPTY_FORM);
       setFile(null);
@@ -122,7 +122,7 @@ export function NotificationsPage() {
 
   function editBanner(banner: Banner) {
     setEditingId(banner.id);
-    setForm({ title: banner.title, description: banner.description, deepLinkUrl: banner.deepLinkUrl, pushNow: false });
+    setForm({ title: banner.title, description: banner.description, deepLinkUrl: banner.deepLinkUrl });
     setFile(null);
   }
 
@@ -172,12 +172,6 @@ export function NotificationsPage() {
             Deep link (optional)
             <input value={form.deepLinkUrl} onChange={(e) => setForm({ ...form, deepLinkUrl: e.target.value })} placeholder="/restaurants or /restaurant/<id>" />
           </label>
-          {!editingId && (
-            <label className="wide checkbox-label">
-              <input type="checkbox" checked={form.pushNow} onChange={(e) => setForm({ ...form, pushNow: e.target.checked })} />
-              Save & push now
-            </label>
-          )}
         </div>
 
         <div className="notification-preview" aria-label="Notification preview" style={{ marginBottom: 12 }}>
@@ -187,10 +181,15 @@ export function NotificationsPage() {
           <p>{form.description.trim() || "Your message will appear here."}</p>
         </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="action accept" disabled={saving} onClick={() => void saveBanner()}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="action accept" disabled={saving} onClick={() => void saveBanner(false)}>
             {saving ? "Saving…" : editingId ? "Update banner" : "Save banner"}
           </button>
+          {!editingId && (
+            <button className="action" disabled={saving} onClick={() => void saveBanner(true)}>
+              {saving ? "Saving…" : "Save & push"}
+            </button>
+          )}
           {editingId && (
             <button className="action" onClick={() => { setEditingId(null); setForm(EMPTY_FORM); setFile(null); }}>
               Cancel

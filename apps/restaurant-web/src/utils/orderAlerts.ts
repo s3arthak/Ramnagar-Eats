@@ -4,7 +4,28 @@ import { getFirebaseMessaging, isFirebaseMessagingSupported, firebaseVapidKey } 
 
 const AUDIO_SRC = "/assets/new-order.wav";
 let audio: HTMLAudioElement | null = null;
+let audioCtx: AudioContext | null = null;
+let gainNode: GainNode | null = null;
+const ALARM_GAIN = 4; // louder than the source file
 const pendingOrders = new Set<string>();
+
+/** Route the audio element through a gain node so the alarm is much louder. */
+function boostAudio(a: HTMLAudioElement): void {
+  if (audioCtx) return;
+  try {
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx: AudioContext = new Ctx();
+    audioCtx = ctx;
+    const source = ctx.createMediaElementSource(a);
+    gainNode = ctx.createGain();
+    gainNode.gain.value = ALARM_GAIN;
+    source.connect(gainNode);
+    gainNode.connect(ctx.destination);
+  } catch {
+    /* fall back to normal audio volume */
+  }
+}
 
 function getAudio(): HTMLAudioElement {
   if (!audio) {
@@ -12,13 +33,21 @@ function getAudio(): HTMLAudioElement {
     audio.loop = true;
     audio.volume = 1.0;
     audio.preload = "auto";
+    boostAudio(audio);
   }
   return audio;
+}
+
+function resumeContext(): void {
+  if (audioCtx && audioCtx.state === "suspended") {
+    void audioCtx.resume().catch(() => undefined);
+  }
 }
 
 export function unlockAudio(): void {
   try {
     const a = getAudio();
+    resumeContext();
     const playPromise = a.play();
     if (playPromise) {
       playPromise
@@ -35,9 +64,21 @@ export function unlockAudio(): void {
   }
 }
 
+export function playTestAlarm(): void {
+  unlockAudio();
+  const a = getAudio();
+  resumeContext();
+  a.currentTime = 0;
+  void a.play().catch(() => undefined);
+  window.setTimeout(() => {
+    if (pendingOrders.size === 0) a.pause();
+  }, 3000);
+}
+
 export function startAlarm(orderId: string): void {
   pendingOrders.add(orderId);
   const a = getAudio();
+  resumeContext();
   if (a.paused) {
     const playPromise = a.play();
     if (playPromise) {
