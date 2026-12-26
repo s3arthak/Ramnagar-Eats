@@ -63,6 +63,10 @@ export function HelpPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!orderId) {
+      push("Please select an order to ask about", { tone: "danger" });
+      return;
+    }
     if (!subject.trim() || !message.trim()) return;
     setSubmitting(true);
     try {

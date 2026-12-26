@@ -79,7 +79,7 @@ async function clickByText(page, selector, searchText) {
 
 const API = "http://localhost:5000/api/v1";
 const DEV_OTP = `${API}/auth/dev-otp`;
-const ADMIN_EMAIL = "ramnagareats6006@admin.com";
+const ADMIN_EMAIL = "ramnagareats@gmail.com";
 
 /** Call the API the same way the apps do (JSON, bearer token). */
 async function api(path, { method = "GET", body, token } = {}) {
@@ -576,7 +576,7 @@ try {
   await waitFor(admin, ".login-form .oauth-option", 15000);
   await admin.locator(".login-form .oauth-option").first().click(); // Continue with Email
   await waitFor(admin, '.login-form input[type="email"]', 10000);
-  await admin.fill('.login-form input[type="email"]', "ramnagareats6006@admin.com");
+  await admin.fill('.login-form input[type="email"]', "ramnagareats@gmail.com");
   await sendOtpToCodeStep(admin, ".login-form .submit", '.login-form input[placeholder="······"]');
   const adminCode = await fetch(`${DEV_OTP}?email=${encodeURIComponent(ADMIN_EMAIL)}`).then((r) => r.json());
   await admin.locator('.login-form input[placeholder="······"]').fill(adminCode.code);
