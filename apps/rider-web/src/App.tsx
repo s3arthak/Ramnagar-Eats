@@ -6,6 +6,8 @@ import { Shell } from "./components/Shell";
 import { FoodSpinner } from "./components/FoodSpinner";
 import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
 import { NotificationPrompt } from "./components/NotificationPrompt";
+import { LandingPage } from "./pages/LandingPage";
+import { isStandaloneApp } from "./lib/install";
 import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/500.css";
 import "@fontsource/dm-sans/600.css";
@@ -27,22 +29,27 @@ function Fallback() {
 }
 
 export default function App() {
+  const showLanding = import.meta.env.PROD && !isStandaloneApp();
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<Suspense fallback={<Fallback />}><LoginPage /></Suspense>} />
-            <Route path="/oauth/callback" element={<Suspense fallback={<Fallback />}><OAuthCallbackPage /></Suspense>} />
-            <Route path="/setup" element={<Suspense fallback={<Fallback />}><SetupPage /></Suspense>} />
-            <Route path="/" element={<Shell><Suspense fallback={<Fallback />}><DashboardPage /></Suspense></Shell>} />
-            <Route path="/delivery/:orderId" element={<Shell><Suspense fallback={<Fallback />}><DeliveryPage /></Suspense></Shell>} />
-            <Route path="/profile" element={<Shell><Suspense fallback={<Fallback />}><ProfilePage /></Suspense></Shell>} />
-            <Route path="/history" element={<Shell><Suspense fallback={<Fallback />}><HistoryPage /></Suspense></Shell>} />
-          </Routes>
-          <NotificationPrompt />
-          <PwaUpdatePrompt />
-        </AuthProvider>
+        {showLanding ? (
+          <LandingPage />
+        ) : (
+          <AuthProvider>
+            <Routes>
+              <Route path="/login" element={<Suspense fallback={<Fallback />}><LoginPage /></Suspense>} />
+              <Route path="/oauth/callback" element={<Suspense fallback={<Fallback />}><OAuthCallbackPage /></Suspense>} />
+              <Route path="/setup" element={<Suspense fallback={<Fallback />}><SetupPage /></Suspense>} />
+              <Route path="/" element={<Shell><Suspense fallback={<Fallback />}><DashboardPage /></Suspense></Shell>} />
+              <Route path="/delivery/:orderId" element={<Shell><Suspense fallback={<Fallback />}><DeliveryPage /></Suspense></Shell>} />
+              <Route path="/profile" element={<Shell><Suspense fallback={<Fallback />}><ProfilePage /></Suspense></Shell>} />
+              <Route path="/history" element={<Shell><Suspense fallback={<Fallback />}><HistoryPage /></Suspense></Shell>} />
+            </Routes>
+            <NotificationPrompt />
+            <PwaUpdatePrompt />
+          </AuthProvider>
+        )}
       </BrowserRouter>
     </QueryClientProvider>
   );

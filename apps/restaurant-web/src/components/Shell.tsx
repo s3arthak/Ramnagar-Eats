@@ -12,6 +12,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
   const navigate = useNavigate();
   const [newOrders, setNewOrders] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem("re-order-sound") !== "off");
 
   useEffect(() => {
     if (isAdmin) return;
@@ -24,6 +25,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
       }
     };
     const playNewOrderSound = () => {
+      if (localStorage.getItem("re-order-sound") === "off") return;
       try {
         const AudioContextCtor = (window as any).AudioContext || (window as any).webkitAudioContext;
         if (!AudioContextCtor) return;
@@ -60,11 +62,17 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
   async function toggleOpen() {
     if (!restaurant) return;
     try {
-      const data = await api.patch<{ restaurant: { isOpen: boolean } }>("/restaurant/status", { isOpen: !restaurant.isOpen });
-      onRestaurantChange({ ...restaurant, isOpen: data.restaurant.isOpen });
+      const data = await api.put<{ restaurant: RestaurantProfile }>("/restaurants/me", { isOpen: !restaurant.isOpen });
+      onRestaurantChange(data.restaurant);
     } catch {
       /* keep current state */
     }
+  }
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSoundOn(next);
+    localStorage.setItem("re-order-sound", next ? "on" : "off");
   }
 
   const links: [string, string, string][] = [
@@ -110,6 +118,9 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
           </button>
           <button className="logout" onClick={() => void logout().then(() => navigate("/login"))}>
             Sign out ({user?.name.split(" ")[0]})
+          </button>
+          <button onClick={toggleSound} aria-pressed={soundOn}>
+            {soundOn ? "Order sound on" : "Order sound off"}
           </button>
         </div>
       </aside>
