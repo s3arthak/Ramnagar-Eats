@@ -18,6 +18,7 @@ import { Layout } from "./components/Layout";
 import { CartDrawer } from "./components/CartDrawer";
 import { RequireAuth } from "./components/RequireAuth";
 import { InstallPrompt } from "./components/InstallPrompt";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
 import { LandingPage } from "./pages/LandingPage";
 import { isStandaloneApp } from "./lib/install";
@@ -163,6 +164,7 @@ function Shell() {
       </Suspense>
       <CartDrawer />
       <InstallPrompt />
+      <OfflineBanner />
       <PwaUpdatePrompt />
     </>
   );
