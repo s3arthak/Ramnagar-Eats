@@ -71,13 +71,24 @@ router.patch(
       }
     }
     // Push notification to the customer (fire-and-forget).
-    void sendPushToUser(order.customerId.toString(), {
-      type: "ORDER_UPDATE",
-      title: `Order ${order.orderNumber}`,
-      body: `Your order is now: ${order.status.toLowerCase().replace(/_/g, " ")}`,
-      url: `/orders/${order.id}`,
-      tag: `order-${order.id}`,
-    }).catch(() => undefined);
+    const isDelivered = order.status === "DELIVERED";
+    void (async () => {
+      let imageUrl: string | undefined;
+      if (isDelivered) {
+        const restaurant = await Restaurant.findById(order.restaurantId).select("coverImage logo").lean();
+        imageUrl = (restaurant as any)?.coverImage || (restaurant as any)?.logo || undefined;
+      }
+      await sendPushToUser(order.customerId.toString(), {
+        type: "ORDER_UPDATE",
+        title: isDelivered ? `Order delivered! 🎉` : `Order ${order.orderNumber}`,
+        body: isDelivered
+          ? `Your order ${order.orderNumber} from ${order.restaurantName} has been delivered. Enjoy your meal! Tap to reorder.`
+          : `Your order is now: ${order.status.toLowerCase().replace(/_/g, " ")}`,
+        url: isDelivered ? `/restaurant/${order.restaurantId}` : `/orders/${order.id}`,
+        imageUrl,
+        tag: `order-${order.id}`,
+      });
+    })().catch(() => undefined);
     try {
       emitOrder(getIo(), order, "order:updated");
     } catch {
