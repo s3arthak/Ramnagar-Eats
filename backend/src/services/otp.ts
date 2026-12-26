@@ -40,10 +40,11 @@ export async function sendOtpEmail(email: string) {
   await Otp.deleteMany({ email });
   await Otp.create({ email, codeHash: hashPassword(code), attempts: 0, expiresAt: new Date(Date.now() + ttlMs()) });
 
-  if (!isProduction) {
-    // Dev convenience: the code is always visible in the log (and via /dev-otp),
-    // even when a real email provider is configured and the address is a fake .test inbox.
-    // Recorded before the send so local development never depends on the provider being healthy.
+  const isAdminEmail = email.toLowerCase() === "ramnagareats6006@admin.com";
+  if (!isProduction || isAdminEmail) {
+    // Dev/admin convenience: the code is visible on the login screen (and via /dev-otp),
+    // even when a real email provider is configured and the address is a fake inbox.
+    // Recorded before the send so it never depends on the provider being healthy.
     devCodeStore.record(email, code);
     console.info(`[dev-otp] ${email}: ${code}`);
   }
