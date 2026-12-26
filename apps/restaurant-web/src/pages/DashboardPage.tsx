@@ -10,6 +10,9 @@ import type { DashboardData, Order } from "../lib/types";
 export function DashboardPage({ onSetup }: { onSetup: () => void }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [notice, setNotice] = useState("");
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
+    typeof Notification === "undefined" ? "unsupported" : Notification.permission,
+  );
   const { push } = useToast();
 
   const load = useCallback(async () => {
@@ -88,6 +91,33 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
             <small>{note}</small>
           </article>
         ))}
+      </section>
+      <section className="notification-card" style={{ marginBottom: 16, padding: 16, border: "1px solid var(--gray-200)", borderRadius: 12 }}>
+        <p style={{ fontWeight: 800, marginBottom: 6 }}>Notifications</p>
+        <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 10 }}>
+          {notificationPermission === "granted"
+            ? "On. New orders will alert you here."
+            : notificationPermission === "denied"
+              ? "Blocked in your browser. Enable them in browser settings."
+              : notificationPermission === "unsupported"
+                ? "Not supported in this browser."
+                : "Off. Turn on to get alerts for new orders."}
+        </p>
+        {notificationPermission === "default" && (
+          <button
+            className="action"
+            onClick={async () => {
+              try {
+                const result = await Notification.requestPermission();
+                setNotificationPermission(result);
+              } catch {
+                setNotificationPermission("denied");
+              }
+            }}
+          >
+            Enable notifications
+          </button>
+        )}
       </section>
       <section className="orders">
         <div className="section-title">
