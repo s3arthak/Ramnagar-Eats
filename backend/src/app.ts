@@ -7,6 +7,8 @@ import helmet from "helmet";
 import mongoose from "mongoose";
 import { config } from "./config.js";
 import adminRoutes from "./modules/admin/routes.js";
+import adminNotificationRoutes from "./modules/admin-notifications/routes.js";
+import restaurantNotificationRoutes from "./modules/restaurant-notifications/routes.js";
 import authRoutes from "./modules/auth/routes.js";
 import bannerRoutes from "./modules/banners/routes.js";
 import otpAuthRoutes from "./modules/auth/otp-routes.js";
@@ -71,6 +73,7 @@ if (config.env !== "test") {
   );
 }
 
+app.use("/api/v1/admin/notifications", adminNotificationRoutes);
 app.use("/api/v1/admin", adminRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/auth", otpAuthRoutes);
@@ -78,6 +81,7 @@ app.use("/api/v1/banners", bannerRoutes);
 app.use("/api/v1/config", configRoutes);
 app.use("/api/v1/coupons", couponRoutes);
 app.use("/api/v1/orders", orderRoutes);
+app.use("/api/v1/restaurant/notifications", restaurantNotificationRoutes);
 app.use("/api/v1/restaurant", restaurantOwnerRoutes);
 app.use("/api/v1/restaurants", restaurantRoutes);
 app.use("/api/v1/uploads", uploadRoutes);

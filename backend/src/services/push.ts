@@ -24,6 +24,7 @@ export interface PushPayload {
   body: string;
   url?: string;
   tag?: string;
+  imageUrl?: string;
 }
 
 export interface PushSendResult {
@@ -49,7 +50,9 @@ function buildData(payload: PushPayload): Record<string, string> {
   const body = payload.body.trim().slice(0, MAX_BODY);
   const url = safeNotificationUrl(payload.url);
   const tag = (payload.tag || `ramnagar-${type.toLowerCase()}`).trim().slice(0, MAX_TAG) || "ramnagar-eats";
-  return { type, title, body, url, tag };
+  const data: Record<string, string> = { type, title, body, url, tag };
+  if (payload.imageUrl) data.image = payload.imageUrl;
+  return data;
 }
 
 async function sendToTokens(tokens: string[], payload: PushPayload): Promise<PushSendResult> {
@@ -65,10 +68,13 @@ async function sendToTokens(tokens: string[], payload: PushPayload): Promise<Pus
   let sent = 0;
   let failed = 0;
 
+  const notification: Record<string, string> = { title: data.title, body: data.body };
+  if (payload.imageUrl) notification.image = payload.imageUrl;
+
   for (let index = 0; index < tokens.length; index += BATCH_SIZE) {
     const batch = tokens.slice(index, index + BATCH_SIZE);
     try {
-      const response = await messaging.sendEachForMulticast({ tokens: batch, data });
+      const response = await messaging.sendEachForMulticast({ tokens: batch, data, notification });
       sent += response.successCount;
       failed += response.failureCount;
       response.responses.forEach((result, resultIndex) => {
