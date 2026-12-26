@@ -190,7 +190,7 @@ export function AdminPage() {
     setSavingArea(true);
     try {
       await api.patch("/admin/service-area", serviceArea);
-      setNotice("Delivery area updated — customers see the new radius immediately.");
+      setNotice("Delivery area updated. Customers see the new radius immediately.");
       push("📍 Delivery area saved", { body: "Customers are now measured against the new center and radius.", tone: "success" });
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not update the delivery area");

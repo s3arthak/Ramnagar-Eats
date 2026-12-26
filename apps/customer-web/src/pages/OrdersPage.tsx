@@ -73,7 +73,7 @@ export function OrdersPage() {
         setNotice(`Added ${added} item${added === 1 ? "" : "s"} back to your cart.`);
         setDrawerOpen(true);
       } else {
-        setNotice(skipped > 0 ? "Those items are no longer available." : "Couldn't reorder — nothing was added.");
+        setNotice(skipped > 0 ? "Those items are no longer available." : "Couldn't reorder. Nothing was added.");
       }
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not reorder");

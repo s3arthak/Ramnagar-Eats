@@ -123,7 +123,7 @@ export function LoginPage() {
       {step === "otp" && (
         <>
           <p style={{ fontSize: 14, color: "var(--muted)", marginBottom: 16 }}>
-            Code sent to <strong>{email}</strong> — <button type="button" onClick={backToEmail} style={{ color: "var(--green-500)", fontWeight: 700, border: "none", background: "none", cursor: "pointer", font: "inherit" }}>change</button>
+            Code sent to <strong>{email}</strong>. <button type="button" onClick={backToEmail} style={{ color: "var(--green-500)", fontWeight: 700, border: "none", background: "none", cursor: "pointer", font: "inherit" }}>change</button>
           </p>
           <div className="field">
             <label className="label">6-digit code</label>

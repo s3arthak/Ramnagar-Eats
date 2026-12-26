@@ -12,7 +12,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="app-shell">
       {/* Top bar */}
       <header className="rider-topbar">
-        <a className="brand" href="/" aria-label="Ramnagar Eats — Rider">
+        <a className="brand" href="/" aria-label="Ramnagar Eats rider">
           <img className="brand-mark" src="/logo-mark.svg" alt="" width="34" height="34" />
           <span className="brand-name">RAMNAGAR <b>EATS</b></span>
           <span className="brand-badge">RIDER</span>
