@@ -16,7 +16,7 @@ SS = 4  # supersampling factor
 
 
 def gradient(size: int) -> Image.Image:
-    stops = [(0.0, (255, 154, 46)), (0.52, (251, 107, 20)), (1.0, (233, 60, 10))]
+    stops = [(0.0, (255, 194, 102)), (0.45, (255, 122, 24)), (1.0, (217, 56, 10))]
     image = Image.new("RGB", (size, size))
     pixels = image.load()
     for y in range(size):
