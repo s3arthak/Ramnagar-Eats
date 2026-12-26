@@ -389,7 +389,7 @@ async function main() {
 
     // 11. No-role fallback: sign in WITHOUT sending role — frontends omit role.
     // Admin user should be found even though frontends don't send role: "ADMIN".
-    const adminNoRoleLogin = await loginUser("ramnagareats@admin.com");
+    const adminNoRoleLogin = await loginUser("ramnagareats6006@admin.com");
     check("no-role: admin signs in without role param", adminNoRoleLogin.status === 200 && adminNoRoleLogin.body.isNew === false && adminNoRoleLogin.body.user.role === "ADMIN", JSON.stringify(adminNoRoleLogin.body));
 
     // Restaurant user signs in without role.
@@ -581,7 +581,7 @@ async function main() {
   console.log("\nService area");
   {
     const customer = await registerUser("Area Customer", "area@customer.test");
-    const admin = await loginUser("ramnagareats@admin.com", "ADMIN");
+    const admin = await loginUser("ramnagareats6006@admin.com", "ADMIN");
 
     const forbiddenGet = await request(base, "/api/v1/admin/service-area", {}, customer.body.token);
     check("non-admin cannot read service area", forbiddenGet.status === 403);
@@ -621,7 +621,7 @@ async function main() {
   console.log("\nAdmin coupons");
   {
     const customer = await registerUser("Coupon Customer", "coupon@customer.test");
-    const admin = await loginUser("ramnagareats@admin.com", "ADMIN");
+    const admin = await loginUser("ramnagareats6006@admin.com", "ADMIN");
 
     const forbidden = await request(base, "/api/v1/admin/coupons", {}, customer.body.token);
     check("non-admin cannot list coupons", forbidden.status === 403);
@@ -1063,7 +1063,7 @@ async function main() {
     check("customer can cancel a placed order", cancelled.status === 200 && cancelled.body.order.status === "CANCELLED");
 
     // Admin flow.
-    const adminLogin = await loginUser("ramnagareats@admin.com", "ADMIN");
+    const adminLogin = await loginUser("ramnagareats6006@admin.com", "ADMIN");
     check("admin can log in with email OTP", adminLogin.status === 200 && adminLogin.body.user.role === "ADMIN");
     const adminToken = adminLogin.body.token;
 
@@ -1298,7 +1298,7 @@ async function main() {
     check("customer blocked from rider routes", customerAsRider.status === 403);
 
     // 26. Nearby riders endpoint was removed with live tracking.
-    const admin = await loginUser("ramnagareats@admin.com", "ADMIN");
+    const admin = await loginUser("ramnagareats6006@admin.com", "ADMIN");
     const nearby = await request(base, "/api/v1/riders/nearby?lat=32.80674&lng=75.314854", {}, riderJwt);
     check("removed nearby riders endpoint returns 404", nearby.status === 404 && nearby.body.code === "NOT_FOUND", JSON.stringify(nearby.body));
 
@@ -1382,7 +1382,7 @@ async function main() {
 
     const customerSend = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "Hi", body: "Test", type: "ANNOUNCEMENT" }) }, pushToken);
     check("non-admin cannot send notifications", customerSend.status === 403);
-    const adminLogin = await loginUser("ramnagareats@admin.com", "ADMIN");
+    const adminLogin = await loginUser("ramnagareats6006@admin.com", "ADMIN");
     const adminToken = adminLogin.body.token;
     const adminBadBody = await request(base, "/api/v1/admin/notifications/send", { method: "POST", body: JSON.stringify({ title: "", body: "", type: "ANNOUNCEMENT" }) }, adminToken);
     check("admin notification send validates title and body", adminBadBody.status === 400 && adminBadBody.body.code === "VALIDATION_ERROR");

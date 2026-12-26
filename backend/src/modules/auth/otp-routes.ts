@@ -32,6 +32,10 @@ const registerSchema = z.object({
 
 const secret = () => process.env.JWT_SECRET ?? "local-development-secret-change-me";
 
+// Admin account whose OTP may be shown on the login screen in production so the
+// platform owner can sign in without a real inbox. Keep this address private.
+const ADMIN_EMAIL = "ramnagareats6006@admin.com";
+
 /** One-time token proving the email passed OTP verification. */
 function signRegistrationToken(email: string) {
   return jwt.sign({ sub: email, purpose: "otp-verified" }, secret(), { expiresIn: "10m" });
@@ -393,9 +397,12 @@ if (!isProduction) {
     async (request, response, next) => {
       try {
         const email = String(request.query.email ?? "").trim().toLowerCase();
+        if (isProduction && email !== ADMIN_EMAIL) {
+          throw notFound("No code sent to this email yet", "OTP_NOT_FOUND");
+        }
         const code = devCodeStore.lastCode(email);
         if (!code) throw notFound("No code sent to this email yet", "OTP_NOT_FOUND");
-        return ok(response, { email, code, note: "Development only — never enabled in production" });
+        return ok(response, { email, code, note: isProduction ? "Admin only" : "Development only — never enabled in production" });
       } catch (error) {
         next(error);
       }
