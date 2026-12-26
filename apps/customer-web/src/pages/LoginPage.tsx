@@ -89,7 +89,7 @@ export function LoginPage() {
 
   const draft = readLoginDraft();
   const [stage, setStage] = useState<Stage>(draft?.stage ?? (needsAccount ? "email" : "choose"));
-  const [email, setEmail] = useState(draft?.email ?? "");
+  const [email, setEmail] = useState(draft?.email ?? (needsAccount && gemail ? gemail : ""));
   const [code, setCode] = useState(draft?.code ?? "");
   const [regToken, setRegToken] = useState(draft?.regToken ?? "");
   const [name, setName] = useState(draft?.name ?? (gname ?? ""));
@@ -103,6 +103,17 @@ export function LoginPage() {
   useEffect(() => () => {
     if (resendTimer.current) clearInterval(resendTimer.current);
   }, []);
+
+  // When Google sign-in finds no account, automatically send the verification
+  // code to the Google email so the user is not left on the first screen.
+  useEffect(() => {
+    if (!needsAccount || !gemail) return;
+    if (stage !== "email") return;
+    if (autoSentOtp.current) return;
+    autoSentOtp.current = true;
+    void sendOtp(undefined, gemail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsAccount, gemail, stage]);
 
   // Keep the in-progress sign-in flow in storage so minimizing or reloading the
   // app (common on phones) does not drop the user back to the first step.
@@ -121,19 +132,23 @@ export function LoginPage() {
     }, 1000);
   }
 
-  async function sendOtp(event: FormEvent) {
-    event.preventDefault();
+  const autoSentOtp = useRef(false);
+  async function sendOtp(event?: FormEvent, targetEmail?: string) {
+    event?.preventDefault();
+    const resolvedEmail = (targetEmail ?? email).trim();
+    if (!resolvedEmail) return;
+    if (targetEmail) setEmail(targetEmail);
     setError("");
     setSubmitting(true);
     try {
-      await api.post("/auth/send-otp", { email: email.trim() });
+      await api.post("/auth/send-otp", { email: resolvedEmail });
       setStage("code");
       setCode("");
       startResendCountdown(60);
-      push("Code sent", { body: `We emailed a 6-digit code to ${email.trim()}`, tone: "info" });
+      push("Code sent", { body: `We emailed a 6-digit code to ${resolvedEmail}`, tone: "info" });
       if (import.meta.env.DEV) {
         try {
-          const data = await api.get<{ code: string }>(`/auth/dev-otp?email=${encodeURIComponent(email.trim())}`);
+          const data = await api.get<{ code: string }>(`/auth/dev-otp?email=${encodeURIComponent(resolvedEmail)}`);
           setDevCode(data.code);
         } catch { setDevCode(""); }
       }
