@@ -9,10 +9,6 @@ const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
 for (const path of ["/", "/restaurants"]) {
   await page.goto(`${URL}${path}`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
-  if (path === "/" && (await page.locator(".location-sheet").isVisible().catch(() => false))) {
-    await page.locator(".location-sheet .close").click().catch(() => {});
-    await page.waitForTimeout(500);
-  }
   const offenders = await page.evaluate(() => {
     const vw = window.innerWidth;
     const out = [];

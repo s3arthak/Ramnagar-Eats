@@ -1,5 +1,5 @@
 /**
- * Runtime check: Google-only login + animated location sheet.
+ * Runtime check: service-area home (no GPS prompt) + login.
  * Usage: node scripts/auth-loc-check.mjs  (customer dev on :3000, backend on :5000)
  */
 import { chromium } from "playwright-core";
@@ -17,18 +17,16 @@ const ok = (name, cond, detail = "") => {
   else { failed += 1; console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ""}`); }
 };
 
-// ---- Location sheet (auto-opens on home when no place) ----
-console.log("== Location sheet ==");
+// ---- Home uses the configured service area without asking for GPS ----
+console.log("== Home service area ==");
 await page.goto(URL, { waitUntil: "domcontentloaded", timeout: 30000 });
 await page.waitForTimeout(2500);
-ok("location sheet auto-opens", await page.locator(".location-sheet").isVisible().catch(() => false));
-ok("animated radar hero renders", (await page.locator(".loc-radar").count()) === 1);
-ok("prominent GPS CTA renders", (await page.locator(".gps--cta").count()) === 1);
+ok("no location/GPS sheet opens", (await page.locator(".location-sheet").count()) === 0);
+ok("home shows the configured delivery area", (await page.locator(".home-loc").innerText()).includes("Ramnagar"));
+ok("restaurants load without a location prompt", (await page.locator(".restaurant-card").count()) > 0);
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-ok("no horizontal overflow with sheet open", overflow);
-await page.screenshot({ path: "data/screens/auth-loc-sheet.png" });
-await page.locator(".location-sheet .close").click().catch(() => {});
-await page.waitForTimeout(400);
+ok("no horizontal overflow on home", overflow);
+await page.screenshot({ path: "data/screens/auth-home.png" });
 
 // ---- Login page (Google only) ----
 console.log("== Login page ==");

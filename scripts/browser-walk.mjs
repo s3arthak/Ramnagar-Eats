@@ -32,16 +32,10 @@ const customer = await browser.newPage({ viewport: { width: 1280, height: 900 } 
 const restaurant = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 
-// Network-level map guard: inspect every outbound request so a leftover Google
-// Maps dependency fails the walk even when no source file mentions it, and prove
-// tiles really came from the configured OSM-compatible source.
-const GOOGLE_MAP_HOSTS = /(^|\.)(googleapis\.com|maps\.google\.com|google\.com|gstatic\.com)$/;
-const TILE_URL = process.env.VITE_MAP_TILE_URL?.trim() || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-// Leaflet rotates tile subdomains (a./b./c.), so match the host or any subdomain of it.
-const TILE_HOST = TILE_URL.replace("{s}.", "").replace(/^https?:\/\//, "").split("/")[0];
-const isTileHost = (host) => host === TILE_HOST || host.endsWith(`.${TILE_HOST}`);
-const googleMapRequests = [];
-let tileRequests = 0;
+// Network-level guard: maps, GPS, and live tracking are removed, so the walk
+// must not request map tiles or directions APIs from any provider.
+const MAP_HOSTS = /(^|\.)(tile\.openstreetmap\.org|openstreetmap\.org|api\.mapbox\.com|maps\.googleapis\.com|maps\.google\.com)$/;
+const mapRequests = [];
 for (const page of [customer, restaurant, admin]) {
   page.on("request", (request) => {
     let host = "";
@@ -50,8 +44,7 @@ for (const page of [customer, restaurant, admin]) {
     } catch {
       return;
     }
-    if (GOOGLE_MAP_HOSTS.test(host)) googleMapRequests.push(`${request.method()} ${request.url()}`);
-    if (isTileHost(host)) tileRequests += 1;
+    if (MAP_HOSTS.test(host)) mapRequests.push(`${request.method()} ${request.url()}`);
   });
 }
 
@@ -122,8 +115,7 @@ async function setupOnlineRider() {
   const adminVerified = await api("/auth/verify-otp", { method: "POST", body: { email: ADMIN_EMAIL, code: await devOtp(ADMIN_EMAIL) } });
   const approval = await api(`/admin/riders/${setup.body.user.id}`, { method: "PATCH", body: { riderApproval: "APPROVED" }, token: adminVerified.body.token });
   const online = await api("/riders/status", { method: "POST", body: { status: "ONLINE" }, token: riderToken });
-  // Location must be within 15km of the kitchen for auto-assignment to find them.
-  await api("/riders/location", { method: "POST", body: { latitude: 32.80674, longitude: 75.314854 }, token: riderToken });
+  // Auto-assignment uses approved + online + free state; no GPS upload is needed.
 
   return { riderToken, approved: approval.status === 200, online: online.status === 200 };
 }
@@ -191,16 +183,12 @@ try {
   ok("restaurant order queue is live", true);
 
   // ===================== CUSTOMER =====================
-  console.log("\n[Customer] Home + location");
+  console.log("\n[Customer] Home + service area");
   await customer.goto(CUSTOMER_URL, { waitUntil: "domcontentloaded" });
-  await waitFor(customer, ".location-sheet", 20000, "location sheet");
-  ok("location sheet asks for delivery area", true);
-  await customer.fill('.location-sheet input[placeholder="Home"]', "Home");
-  await customer.fill('.location-sheet input[placeholder="182122"]', "182122");
-  await customer.click(".location-sheet .confirm");
   await waitFor(customer, ".restaurant-card:not(.skeleton-card)", 20000, "restaurant cards");
   ok("homepage shows restaurants from the API", (await customer.locator(".restaurant-card").count()) > 0);
-  ok("home hero shows location + search", (await customer.locator(".home-loc").count()) === 1 && (await customer.locator(".home-search").count()) === 1);
+  ok("no location/GPS prompt opens on home", (await customer.locator(".location-sheet").count()) === 0);
+  ok("home hero shows configured service area + search", (await text(customer, ".home-loc")).includes("Ramnagar") && (await customer.locator(".home-search").count()) === 1);
   ok("banner carousel renders", (await customer.locator(".banner-slide").count()) > 0);
   await shot(customer, "1-home");
 
@@ -221,8 +209,7 @@ try {
   ok("customer is on the demo owner's kitchen", (await text(customer, ".restaurant-header h1")).includes(OWNER_RESTAURANT), await text(customer, ".restaurant-header h1"));
   ok("restaurant detail + menu load dynamically", (await customer.locator(".menu-category").count()) > 0);
   ok("restaurant page shows call + directions actions", (await customer.locator(".restaurant-info .restaurant-action").count()) >= 1);
-  await waitFor(customer, ".restaurant-map .leaflet-tile", 15000, "restaurant map tiles");
-  ok("restaurant location map renders", (await customer.locator(".restaurant-map .leaflet-tile").count()) > 0);
+  ok("restaurant page has no embedded map", (await customer.locator(".restaurant-map, .leaflet-container").count()) === 0);
   ok("reviews section present", (await customer.locator(".reviews-section").count()) === 1);
   await shot(customer, "3-restaurant");
   // Search within the restaurant.
@@ -411,19 +398,19 @@ try {
   }
   await shot(customer, "p-profile");
 
-  console.log("\n[Customer] Orders + tracking");
+  console.log("\n[Customer] Orders + status");
   await customer.goto(`${CUSTOMER_URL}/orders`, { waitUntil: "domcontentloaded" });
   await waitFor(customer, ".order-stack-card", 15000, "orders list");
   ok("orders page lists the placed order", (await text(customer, ".order-stack-card")).includes(orderNumber));
   await customer.click(".order-stack-head >> nth=0");
-  await waitFor(customer, ".timeline", 10000, "tracking timeline");
+  await waitFor(customer, ".timeline", 10000, "order status timeline");
   ok("order timeline renders (PLACED)", (await text(customer, ".status--lg")) === "Order placed");
-  await waitFor(customer, ".tracking-map .leaflet-tile", 15000, "route map tiles");
-  ok("tracking page route map renders", (await customer.locator(".tracking-map .leaflet-marker-icon").count()) >= 2);
-  // ETA countdown is computed from server timestamps — visible while the order is active.
+  ok("order page has no live map or route panel", (await customer.locator(".tracking-map, .tracking-map-card, .leaflet-container").count()) === 0);
+  ok("order page keeps a restaurant help action", (await customer.locator(".order-help-row").count()) === 1);
+  // ETA uses the order estimate stored by the server — visible while the order is active.
   const etaActive = await customer.evaluate(() => document.body.textContent.includes("Arriving in approximately") || document.body.textContent.includes("Estimated by"));
-  ok("ETA countdown displayed while order is active", etaActive);
-  await shot(customer, "8-tracking-placed");
+  ok("order ETA displayed while active", etaActive);
+  await shot(customer, "8-order-placed");
 
   console.log("\n[Restaurant] Live status flow (no reloads)");
   // The kitchen owns the order only up to READY — pickup and delivery are rider
@@ -469,13 +456,13 @@ try {
   ok("profile save persists uploaded cover", true);
   await shot(restaurant, "r4-cover-upload");
 
-  console.log("\n[Customer] Tracking page updates live (no navigation)");
-  // The customer's tracking page has been open the whole time — it must reach
+  console.log("\n[Customer] Order status updates live (no navigation)");
+  // The customer's order page has been open the whole time — it must reach
   // DELIVERED purely from socket events / background polling.
   await customer.waitForFunction(() => document.querySelector(".status--lg")?.textContent?.includes("Delivered"), { timeout: 30000 });
-  ok("customer tracking shows DELIVERED without reload", (await text(customer, ".status--lg")) === "Delivered");
+  ok("customer order page shows DELIVERED without reload", (await text(customer, ".status--lg")) === "Delivered");
   ok("timeline steps all completed (incl. picked-up)", (await customer.locator(".timeline li.done").count()) === 7);
-  await shot(customer, "9-tracking-delivered");
+  await shot(customer, "9-order-delivered");
 
   // Feedback form appears after delivery; submitting stores the rating.
   await customer.reload({ waitUntil: "domcontentloaded" });
@@ -610,8 +597,7 @@ try {
   failures.push(`walk crashed: ${error.message}`);
   console.error("  ✗ walk crashed:", error.message);
 } finally {
-  ok("no Google Maps requests were made by the app", googleMapRequests.length === 0, googleMapRequests.slice(0, 3).join(", "));
-  ok("map tiles load from the configured OSM tile source", tileRequests > 0, `host=${TILE_HOST}`);
+  ok("no map tile or directions API requests were made by the app", mapRequests.length === 0, mapRequests.slice(0, 3).join(", "));
   await browser.close();
 }
 

@@ -8,13 +8,6 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 
 await page.goto(URL, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2500);
-// set location if the sheet is open
-if (await page.locator(".location-sheet").isVisible().catch(() => false)) {
-  await page.fill('.location-sheet input[placeholder="Home"]', "Home");
-  await page.fill('.location-sheet input[placeholder="182122"]', "182122");
-  await page.click(".location-sheet .confirm");
-  await page.waitForTimeout(2500);
-}
 await page.hover(".restaurant-card >> nth=0");
 await page.locator(".restaurant-card .card-menu-btn >> nth=0").click();
 await page.waitForTimeout(1500); // let the drawer animation settle

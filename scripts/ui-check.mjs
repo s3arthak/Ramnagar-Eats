@@ -42,32 +42,13 @@ ok("bottom nav renders", (await page.locator(".bottom-nav").count()) === 1);
 const bnLabels = await page.locator(".bottom-nav a, .bottom-nav button").allTextContents();
 console.log(`  bottom nav items: ${bnLabels.join(" | ")}`);
 
-// Open location sheet (auto-opens on first visit when no place is set),
-// set a delivery location, confirm home loads restaurants
-console.log("== Set location ==");
-let sheetVisible = await page.locator(".location-sheet").first().isVisible().catch(() => false);
-if (!sheetVisible) {
-  await page.locator(".home-loc").click();
-  await page.waitForTimeout(600);
-  sheetVisible = await page.locator(".location-sheet").first().isVisible().catch(() => false);
-}
-ok("location sheet opens", sheetVisible);
-if (sheetVisible) {
-  const sheet = page.locator(".location-sheet").first();
-  await sheet.locator("input[placeholder='Home']").fill("Home");
-  await sheet.locator("input[placeholder='182122']").fill("182122");
-  const saveBtn = sheet.locator("button.confirm").first();
-  if (await saveBtn.count()) {
-    const disabled = await saveBtn.isDisabled();
-    await saveBtn.click();
-    await page.waitForTimeout(4000);
-    const rails = await page.locator(".rail-restaurants .restaurant-card").count();
-    const emptyState = await page.locator(".state-view").count();
-    ok("restaurants rail loads after location", rails > 0, `rails=${rails} emptyState=${emptyState} disabled=${disabled}`);
-  } else {
-    console.error("  (no .confirm button found in sheet)");
-  }
-}
+// Delivery browsing uses the configured service area; no GPS/location sheet opens.
+console.log("== Service area ==");
+await page.waitForTimeout(2500);
+ok("no location/GPS sheet auto-opens", (await page.locator(".location-sheet").count()) === 0);
+ok("home shows the configured delivery area", (await page.locator(".home-loc").innerText()).includes("Ramnagar"));
+const rails = await page.locator(".rail-restaurants .restaurant-card").count();
+ok("restaurants rail loads without a location prompt", rails > 0, `rails=${rails}`);
 
 console.log("== Restaurants page ==");
 await page.goto(`${URL}/restaurants`, { waitUntil: "domcontentloaded" });
