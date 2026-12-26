@@ -71,13 +71,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <main>
         {children}
       </main>
-      <footer className="footer">
+      <footer className="footer footer--compact">
         <div className="footer-brand">
           <AppLogo size="sm" />
           <strong>Ramnagar <b>Eats</b></strong>
         </div>
         <p className="footer-bottom">© {new Date().getFullYear()} Ramnagar Eats</p>
-        <p className="footer-small">Order food at your doorstep.</p>
       </footer>
       <BottomNav cartCount={itemCount} onOpenCart={() => setDrawerOpen(true)} />
     </div>

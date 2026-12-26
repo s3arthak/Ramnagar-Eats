@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { isIosDevice, isStandaloneApp } from "../lib/install";
 import "../landing.css";
 
@@ -10,7 +10,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function LandingPage() {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(isStandaloneApp());
+  const [installed, setInstalled] = useState(() => isStandaloneApp() || localStorage.getItem("re-app-installed") === "1");
   const [showSteps, setShowSteps] = useState(isIosDevice());
   const [installing, setInstalling] = useState(false);
   const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
@@ -23,6 +23,7 @@ export function LandingPage() {
       setShowSteps(false);
     };
     const onInstalled = () => {
+      localStorage.setItem("re-app-installed", "1");
       setInstalled(true);
       setPromptEvent(null);
       setShowSteps(false);
@@ -46,6 +47,7 @@ export function LandingPage() {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
       if (choice.outcome === "accepted") {
+        localStorage.setItem("re-app-installed", "1");
         setPromptEvent(null);
         setInstalled(true);
       } else {
@@ -63,12 +65,10 @@ export function LandingPage() {
       <main className="landing-page landing-page--installed" aria-labelledby="landing-title">
         <div className="landing-orb landing-orb--one" aria-hidden="true" />
         <div className="landing-orb landing-orb--two" aria-hidden="true" />
-        <section className="landing-card">
+        <section className="landing-card landing-card--open" aria-label="Open app">
           <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" style={{borderRadius:"50%",objectFit:"cover"}} />
-          <h1 id="landing-title">App is ready</h1>
-          <p>Open it from your home screen to start ordering.</p>
-          <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/"; }}>
-            Open app
+          <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/?open=1"; }}>
+            <ExternalLink size={18} /> Open app
           </button>
         </section>
       </main>

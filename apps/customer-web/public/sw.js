@@ -182,12 +182,14 @@ function notificationOptions(payload) {
   const body = readText(payload.body, 200, "Open the app for the latest update.");
   const url = safeNotificationUrl(payload.url);
   const tag = readText(payload.tag, 120, `ramnagar-${rawType.toLowerCase()}`);
+  const image = typeof payload.image === "string" && /^https?:\/\//i.test(payload.image) ? payload.image : "";
   return {
     title,
     options: {
       body,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
+      ...(image ? { image } : {}),
       tag,
       renotify: false,
       data: { url, type: rawType },

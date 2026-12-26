@@ -99,10 +99,10 @@ export function NotificationsPage() {
   }
 
   async function pushBanner(banner: Banner) {
-    if (!window.confirm(`Push "${banner.title}" to all users? ${quota?.remainingToday ?? 0} of ${quota?.limit ?? 5} pushes remaining today.`)) return;
+    if (!window.confirm(`Send "${banner.title}" to all users? ${quota?.remainingToday ?? 0} of ${quota?.limit ?? 5} notifications left today.`)) return;
     try {
       await api.post(`/restaurant/notifications/${banner.id}/push`);
-      push("Push queued", { tone: "success" });
+      push("Notification sent", { tone: "success" });
       await load();
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not push banner");
@@ -140,23 +140,23 @@ export function NotificationsPage() {
 
       {quota && (
         <section className="notification-card" style={{ marginBottom: 16, padding: 16, border: "1px solid var(--gray-200)", borderRadius: 12 }}>
-          <p style={{ fontWeight: 800, marginBottom: 6 }}>Daily push quota</p>
+          <p style={{ fontWeight: 800, marginBottom: 6 }}>Daily notification limit</p>
           <div style={{ height: 8, background: "var(--gray-200)", borderRadius: 999, overflow: "hidden", marginBottom: 6 }}>
             <div style={{ width: `${(quota.usedToday / quota.limit) * 100}%`, height: "100%", background: "var(--accent, #173b35)" }} />
           </div>
-          <small>{quota.usedToday} of {quota.limit} pushes used today · {quota.remainingToday} remaining · resets {new Date(quota.resetsAt).toLocaleString()}</small>
+          <small>{quota.usedToday} of {quota.limit} sent today · {quota.remainingToday} left · resets {new Date(quota.resetsAt).toLocaleString()}</small>
         </section>
       )}
 
       <section className="service-area-form" style={{ marginBottom: 24 }}>
         <div className="service-area-intro">
           <h3>{editingId ? "Edit banner" : "Create banner"}</h3>
-          <p>Upload a promotional banner (JPEG/PNG/WebP, max 5 MB). It is compressed to WebP automatically.</p>
+          <p>Upload an image (JPEG, PNG or WebP, max 5 MB). It is resized to the correct banner size automatically.</p>
         </div>
         <div className="form-grid">
           {!editingId && (
             <label className="wide">
-              Banner image (recommended 1024 × 512 px, 2:1)
+              Banner image
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
           )}

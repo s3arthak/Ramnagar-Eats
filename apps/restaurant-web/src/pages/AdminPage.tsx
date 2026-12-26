@@ -410,7 +410,7 @@ export function AdminPage() {
       <div className="admin-tabs">
         {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications", "banners", "help"] as Tab[]).map((name) => (
           <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-            {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name === "banners" ? "Push banners" : name === "help" ? "Help" : name[0].toUpperCase() + name.slice(1)}
+                          {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name === "banners" ? "Promotions" : name === "help" ? "Help" : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -597,7 +597,7 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Coupons</h3>
-            <p>Create and manage discount codes. Active coupons are applied automatically at checkout (usage, limits and restaurant targeting are enforced by the backend).</p>
+            <p>Create and manage discount codes. Active coupons are applied automatically at checkout.</p>
           </div>
           <div className="form-grid">
             <label>
@@ -685,8 +685,7 @@ export function AdminPage() {
 
           {!pushReady && (
             <p className="notice notice--error" role="status">
-              Push notifications are not configured on the server right now. You can prepare a message, but sending is
-              disabled until Firebase Admin credentials are set.
+              Sending notifications is not available right now. You can still prepare a message.
             </p>
           )}
 
@@ -813,8 +812,8 @@ export function AdminPage() {
           </div>
 
           <div className="service-area-intro" style={{ marginTop: 24 }}>
-            <h3>Push banners</h3>
-            <p>All promotional banners created by restaurants and admins. Push any saved banner to all users, or disable inappropriate ones.</p>
+            <h3>Promotions</h3>
+            <p>All promotional banners created by restaurants and admins. Send any saved banner to all users, or disable inappropriate ones.</p>
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
             <input placeholder="Search title" value={bannerSearch} onChange={(e) => setBannerSearch(e.target.value)} />
@@ -830,7 +829,7 @@ export function AdminPage() {
               <span>THUMB</span>
               <span>RESTAURANT</span>
               <span>TITLE</span>
-              <span>PUSHES</span>
+              <span>SENT</span>
               <span>STATUS</span>
               <span />
             </div>
@@ -845,10 +844,10 @@ export function AdminPage() {
                   <button className="action accept" onClick={async () => {
                     try {
                       await api.post(`/admin/notifications/${b.id}/push`);
-                      push("Push queued", { tone: "success" });
+                      push("Notification sent", { tone: "success" });
                       await loadBanners();
                     } catch (caught) { setNotice(caught instanceof Error ? caught.message : "Could not push"); }
-                  }}>Push</button>
+                  }}>Send</button>
                   <button className="action" onClick={async () => {
                     try {
                       await api.patch(`/admin/notifications/${b.id}/status`, { isActive: !b.isActive });
@@ -861,12 +860,12 @@ export function AdminPage() {
             {adminBanners.length === 0 && <p className="muted">No banners found.</p>}
           </div>
 
-          <h4>Push history</h4>
+          <h4>Send history</h4>
           <div className="table">
             <div className="table-header">
-              <span>BANNER</span>
+              <span>TITLE</span>
               <span>RESTAURANT</span>
-              <span>BY</span>
+              <span>SENT BY</span>
               <span>COUNT</span>
               <span>STATUS</span>
               <span>WHEN</span>
@@ -875,13 +874,13 @@ export function AdminPage() {
               <div className="table-row" key={l.id}>
                 <strong>{l.bannerTitle}</strong>
                 <span>{l.restaurantName ?? "—"}</span>
-                <span>{l.pushedByRole}</span>
+                <span>{l.pushedByRole === "ADMIN" ? "Admin" : "Restaurant"}</span>
                 <span>{l.recipientCount}</span>
                 <span className={`status ${l.status === "SENT" ? "delivered" : l.status === "FAILED" ? "cancelled" : "preparing"}`}>{l.status}</span>
                 <span className="muted">{timeAgo(l.createdAt)}</span>
               </div>
             ))}
-            {bannerLogs.length === 0 && <p className="muted">No push logs yet.</p>}
+            {bannerLogs.length === 0 && <p className="muted">No notifications sent yet.</p>}
           </div>
         </section>
       )}

@@ -80,12 +80,9 @@ export function HomePage() {
             </Link>
           </div>
           <h1 className="home-hero-title">
-            <span className="home-hero-title-line">What's cooking</span>
-            <span className="home-hero-title-line home-hero-title-highlight">today?</span>
+            <span className="home-hero-title-line">Order food at</span>
+            <span className="home-hero-title-line home-hero-title-highlight">your doorstep</span>
           </h1>
-          <p className="home-hero-subtitle">
-            {place.label}
-          </p>
           <form className="home-search" onSubmit={submitSearch} role="search">
             <div className="search-wrap">
               <Search size={18} className="search-icon" />
@@ -108,10 +105,6 @@ export function HomePage() {
             </button>
           </form>
           <div className="home-chips-enhanced">
-            <span className="chip-btn chip-location">
-              <MapPin size={14} />
-              <span>Delivering in {place.label}</span>
-            </span>
             <Link to="/restaurants?veg=true" className="chip-btn chip-veg">
               <Leaf size={14} />
               <span>Pure Veg</span>

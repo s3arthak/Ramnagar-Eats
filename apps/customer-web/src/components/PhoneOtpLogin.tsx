@@ -253,7 +253,7 @@ export function PhoneOtpLogin({ onSuccess, children }: Props) {
             )}
           </p>
           <p className="auth-mini-note">
-            <ShieldCheck size={12} /> Verified by Firebase Phone Auth · codes are never stored
+            <ShieldCheck size={12} /> Verified securely · codes are never stored
           </p>
         </form>
       )}

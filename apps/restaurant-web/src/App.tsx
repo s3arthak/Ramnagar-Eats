@@ -109,7 +109,8 @@ function Root() {
 }
 
 export default function App() {
-  const showLanding = import.meta.env.PROD && !isStandaloneApp();
+  const skipLanding = new URLSearchParams(window.location.search).has("open");
+  const showLanding = import.meta.env.PROD && !isStandaloneApp() && !skipLanding;
   return (
     <BrowserRouter>
       {showLanding ? (

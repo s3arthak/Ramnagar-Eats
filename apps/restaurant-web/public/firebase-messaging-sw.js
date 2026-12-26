@@ -14,12 +14,13 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   if (!payload.data || payload.data.type !== "NEW_ORDER") return;
 
-  const { title, body, orderId, url } = payload.data;
+  const { title, body, orderId, url, image } = payload.data;
 
   return self.registration.showNotification(title || "New Order!", {
     body: body || "Tap to accept now!",
     icon: "/icons/icon-192.png",
     badge: "/badge-72.png",
+    ...(image ? { image } : {}),
     tag: `order-${orderId}`,
     renotify: true,
     requireInteraction: true,

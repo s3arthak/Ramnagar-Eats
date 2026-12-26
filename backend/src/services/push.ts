@@ -69,12 +69,15 @@ async function sendToTokens(tokens: string[], payload: PushPayload): Promise<Pus
   let failed = 0;
 
   const notification: Record<string, string> = { title: data.title, body: data.body };
-  if (payload.imageUrl) notification.image = payload.imageUrl;
+  if (payload.imageUrl) notification.imageUrl = payload.imageUrl;
+  const webpush = payload.imageUrl
+    ? { notification: { title: data.title, body: data.body, image: payload.imageUrl } }
+    : undefined;
 
   for (let index = 0; index < tokens.length; index += BATCH_SIZE) {
     const batch = tokens.slice(index, index + BATCH_SIZE);
     try {
-      const response = await messaging.sendEachForMulticast({ tokens: batch, data, notification });
+      const response = await messaging.sendEachForMulticast({ tokens: batch, data, notification, ...(webpush ? { webpush } : {}) });
       sent += response.successCount;
       failed += response.failureCount;
       response.responses.forEach((result, resultIndex) => {
