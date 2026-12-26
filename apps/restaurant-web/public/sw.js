@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "ramnagar-restaurant-static-";
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const STATIC_CACHE = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest", "/favicon.ico", "/logo.png"];
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest", "/favicon.ico", "/l
 const STATIC_DESTINATIONS = new Set(["style", "script", "font", "image", "manifest"]);
 
 self.addEventListener("install", (event) => {
+  self.skipWaiting();
   event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS)).catch((e) => console.warn("[sw]", e)));
 });
 

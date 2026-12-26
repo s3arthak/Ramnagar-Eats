@@ -8,7 +8,7 @@
  */
 
 const CACHE_PREFIX = "ramnagar-static-";
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const STATIC_CACHE = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
@@ -26,6 +26,7 @@ const PRECACHE_URLS = [
 const STATIC_DESTINATIONS = new Set(["style", "script", "font", "image", "manifest"]);
 
 self.addEventListener("install", (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
