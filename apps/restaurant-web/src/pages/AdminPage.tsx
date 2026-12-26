@@ -90,6 +90,20 @@ interface NotificationAuditRow {
   removed: number;
   createdAt: string;
 }
+interface AdminBanner {
+  id: string;
+  restaurantId: string | null;
+  restaurantName: string | null;
+  createdByRole: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  deepLinkUrl: string;
+  isActive: boolean;
+  totalPushes: number;
+  lastPushedAt: string | null;
+  createdAt: string;
+}
 interface NotificationForm {
   type: "ANNOUNCEMENT" | "PROMOTION";
   title: string;
@@ -100,7 +114,7 @@ interface NotificationForm {
 const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pincode: "", radiusKm: 15 };
 const EMPTY_NOTIFICATION: NotificationForm = { type: "ANNOUNCEMENT", title: "", body: "", url: "" };
 
-type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "notifications";
+type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "notifications" | "banners";
 
 interface CouponForm {
   code: string;
@@ -136,6 +150,13 @@ export function AdminPage() {
   const [couponForm, setCouponForm] = useState<CouponForm>(EMPTY_COUPON);
   const [notificationForm, setNotificationForm] = useState<NotificationForm>(EMPTY_NOTIFICATION);
   const [notificationAudits, setNotificationAudits] = useState<NotificationAuditRow[]>([]);
+  const [adminBanners, setAdminBanners] = useState<AdminBanner[]>([]);
+  const [bannerSearch, setBannerSearch] = useState("");
+  const [bannerStatusFilter, setBannerStatusFilter] = useState<"all" | "active" | "disabled">("all");
+  const [bannerLogs, setBannerLogs] = useState<any[]>([]);
+  const [newBanner, setNewBanner] = useState({ title: "", description: "", deepLinkUrl: "" });
+  const [newBannerFile, setNewBannerFile] = useState<File | null>(null);
+  const [savingBanner, setSavingBanner] = useState(false);
   const [pushReady, setPushReady] = useState(false);
   const [sendingNotification, setSendingNotification] = useState<"" | "test" | "broadcast">("");
   const [notificationResult, setNotificationResult] = useState("");
@@ -172,9 +193,26 @@ export function AdminPage() {
     }
   }, []);
 
+  const loadBanners = useCallback(async () => {
+    try {
+      const [bData, lData] = await Promise.all([
+        api.get<{ banners: AdminBanner[] }>(`/admin/notifications?status=${bannerStatusFilter}&search=${encodeURIComponent(bannerSearch)}`),
+        api.get<{ logs: any[] }>("/admin/notifications/logs"),
+      ]);
+      setAdminBanners(bData.banners);
+      setBannerLogs(lData.logs);
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not load banners");
+    }
+  }, [bannerStatusFilter, bannerSearch]);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (tab === "banners") void loadBanners();
+  }, [tab, loadBanners]);
 
   async function toggleRestaurant(restaurant: AdminRestaurant) {
     try {
@@ -304,9 +342,9 @@ export function AdminPage() {
       </header>
       {notice && <p className="notice">{notice}</p>}
       <div className="admin-tabs">
-        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications"] as Tab[]).map((name) => (
+        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "notifications", "banners"] as Tab[]).map((name) => (
           <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-            {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name[0].toUpperCase() + name.slice(1)}
+            {name === "service" ? "Service area" : name === "notifications" ? "Notifications" : name === "banners" ? "Push banners" : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -671,6 +709,124 @@ export function AdminPage() {
                 </span>
               </article>
             ))}
+          </div>
+        </section>
+      )}
+
+      {tab === "banners" && (
+        <section className="service-area-form">
+          <div className="service-area-intro">
+            <h3>Create platform banner</h3>
+            <p>Upload a banner image and save it as a platform-wide promotional banner.</p>
+          </div>
+          <div className="form-grid">
+            <label className="wide">
+              Image
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setNewBannerFile(e.target.files?.[0] ?? null)} />
+            </label>
+            <label>
+              Title
+              <input value={newBanner.title} onChange={(e) => setNewBanner({ ...newBanner, title: e.target.value })} maxLength={60} />
+            </label>
+            <label>
+              Description
+              <input value={newBanner.description} onChange={(e) => setNewBanner({ ...newBanner, description: e.target.value })} maxLength={140} />
+            </label>
+            <label>
+              Deep link
+              <input value={newBanner.deepLinkUrl} onChange={(e) => setNewBanner({ ...newBanner, deepLinkUrl: e.target.value })} />
+            </label>
+          </div>
+          <button className="action accept" disabled={savingBanner} onClick={async () => {
+            if (!newBannerFile || !newBanner.title.trim() || !newBanner.description.trim()) { setNotice("Image, title and description are required."); return; }
+            setSavingBanner(true);
+            try {
+              const fd = new FormData();
+              fd.append("file", newBannerFile);
+              fd.append("title", newBanner.title.trim());
+              fd.append("description", newBanner.description.trim());
+              if (newBanner.deepLinkUrl.trim()) fd.append("deepLinkUrl", newBanner.deepLinkUrl.trim());
+              await api.upload("/admin/notifications", fd);
+              setNewBanner({ title: "", description: "", deepLinkUrl: "" });
+              setNewBannerFile(null);
+              push("Banner created", { tone: "success" });
+              await loadBanners();
+            } catch (caught) { setNotice(caught instanceof Error ? caught.message : "Could not create banner"); }
+            finally { setSavingBanner(false); }
+          }}>
+            {savingBanner ? "Saving…" : "Create banner"}
+          </button>
+
+          <div className="service-area-intro" style={{ marginTop: 24 }}>
+            <h3>Push banners</h3>
+            <p>All promotional banners created by restaurants and admins. Push any saved banner to all users, or disable inappropriate ones.</p>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+            <input placeholder="Search title" value={bannerSearch} onChange={(e) => setBannerSearch(e.target.value)} />
+            <select value={bannerStatusFilter} onChange={(e) => setBannerStatusFilter(e.target.value as any)}>
+              <option value="all">All</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </select>
+            <button className="action" onClick={() => void loadBanners()}>Refresh</button>
+          </div>
+          <div className="table" style={{ marginBottom: 24 }}>
+            <div className="table-header">
+              <span>THUMB</span>
+              <span>RESTAURANT</span>
+              <span>TITLE</span>
+              <span>PUSHES</span>
+              <span>STATUS</span>
+              <span />
+            </div>
+            {adminBanners.map((b) => (
+              <div className="table-row" key={b.id}>
+                <span>{b.imageUrl ? <img src={b.imageUrl} alt={b.title} style={{ width: 48, height: 28, objectFit: "cover", borderRadius: 4 }} /> : "—"}</span>
+                <span>{b.restaurantName ?? (b.createdByRole === "ADMIN" ? "Platform" : "—")}</span>
+                <strong>{b.title}</strong>
+                <span>{b.totalPushes}</span>
+                <span className={`status ${b.isActive ? "delivered" : "cancelled"}`}>{b.isActive ? "Active" : "Disabled"}</span>
+                <span className="row-actions">
+                  <button className="action accept" onClick={async () => {
+                    try {
+                      await api.post(`/admin/notifications/${b.id}/push`);
+                      push("Push queued", { tone: "success" });
+                      await loadBanners();
+                    } catch (caught) { setNotice(caught instanceof Error ? caught.message : "Could not push"); }
+                  }}>Push</button>
+                  <button className="action" onClick={async () => {
+                    try {
+                      await api.patch(`/admin/notifications/${b.id}/status`, { isActive: !b.isActive });
+                      await loadBanners();
+                    } catch (caught) { setNotice(caught instanceof Error ? caught.message : "Could not update"); }
+                  }}>{b.isActive ? "Disable" : "Enable"}</button>
+                </span>
+              </div>
+            ))}
+            {adminBanners.length === 0 && <p className="muted">No banners found.</p>}
+          </div>
+
+          <h4>Push history</h4>
+          <div className="table">
+            <div className="table-header">
+              <span>BANNER</span>
+              <span>RESTAURANT</span>
+              <span>BY</span>
+              <span>COUNT</span>
+              <span>STATUS</span>
+              <span>WHEN</span>
+            </div>
+            {bannerLogs.map((l: any) => (
+              <div className="table-row" key={l.id}>
+                <strong>{l.bannerTitle}</strong>
+                <span>{l.restaurantName ?? "—"}</span>
+                <span>{l.pushedByRole}</span>
+                <span>{l.recipientCount}</span>
+                <span className={`status ${l.status === "SENT" ? "delivered" : l.status === "FAILED" ? "cancelled" : "preparing"}`}>{l.status}</span>
+                <span className="muted">{timeAgo(l.createdAt)}</span>
+              </div>
+            ))}
+            {bannerLogs.length === 0 && <p className="muted">No push logs yet.</p>}
           </div>
         </section>
       )}

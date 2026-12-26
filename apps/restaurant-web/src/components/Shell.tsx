@@ -80,6 +80,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
     ["/dashboard", "▦", "Dashboard"],
     ["/orders", "▤", "Orders"],
     ["/menu", "☷", "Menu"],
+    ["/notifications", "🔔", "Notifications"],
     ["/restaurant", "⌖", "Restaurant"],
   ];
   if (isAdmin) links.push(["/admin", "⚙", "Admin"]);
