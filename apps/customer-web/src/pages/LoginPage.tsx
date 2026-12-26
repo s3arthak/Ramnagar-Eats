@@ -221,7 +221,7 @@ export function LoginPage() {
         </div>
         <div className="auth-panel-inner">
           <Link className="brand brand--light" to="/" aria-label="Ramnagar Eats home">
-            <img className="brand-lockup" src="/logo.png?v=2" alt="Ramnagar Eats logo" width="132" height="132" />
+            <img className="brand-lockup" src="/logo.png?v=2" alt="Ramnagar Eats logo" width="132" height="132" style={{borderRadius:"50%",objectFit:"cover"}} />
           </Link>
           <p className="eyebrow">WELCOME TO RAMNAGAR EATS</p>
           <h1>

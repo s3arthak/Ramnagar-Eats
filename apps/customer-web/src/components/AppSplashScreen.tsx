@@ -79,7 +79,7 @@ export function AppSplashScreen() {
         }
         .re-splash__logo-wrap { position: relative; animation: reSplashPop 0.7s cubic-bezier(0.34,1.56,0.64,1) both; }
         .re-splash__shine {
-          position: absolute; inset: 0; overflow: hidden; border-radius: 24px; pointer-events: none;
+          position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none;
         }
         .re-splash__shine::after {
           content: ""; position: absolute; top: 0; bottom: 0; width: 40%;

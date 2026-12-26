@@ -10,12 +10,12 @@ const SIZE_PX: Record<AppLogoSize, number> = {
   xl: 120,
 };
 
-const RADIUS: Record<AppLogoSize, number> = {
-  xs: 8,
-  sm: 12,
-  md: 12,
-  lg: 16,
-  xl: 24,
+const RADIUS: Record<AppLogoSize, string> = {
+  xs: "50%",
+  sm: "50%",
+  md: "50%",
+  lg: "50%",
+  xl: "50%",
 };
 
 export interface AppLogoProps {

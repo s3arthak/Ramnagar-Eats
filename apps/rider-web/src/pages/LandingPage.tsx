@@ -61,7 +61,7 @@ export function LandingPage() {
     return (
       <main className="landing-page landing-page--installed" aria-labelledby="landing-title">
         <section className="landing-card">
-          <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" />
+          <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" style={{borderRadius:"50%",objectFit:"cover"}} />
           <h1 id="landing-title">Rider app is ready</h1>
           <p>Open the installed app to accept and deliver orders.</p>
           <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/"; }}>
@@ -77,7 +77,7 @@ export function LandingPage() {
       <section className="landing-hero">
         <div className="landing-copy">
           <div className="landing-brand">
-            <img className="landing-logo" src="/logo.png?v=2" alt="" width="44" height="44" />
+            <img className="landing-logo" src="/logo.png?v=2" alt="" width="44" height="44" style={{borderRadius:"50%",objectFit:"cover"}} />
             <span>Ramnagar <b>Eats</b></span>
           </div>
           <h1 id="landing-title">

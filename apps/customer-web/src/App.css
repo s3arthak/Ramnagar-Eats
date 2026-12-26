@@ -13,7 +13,7 @@ a{color:inherit}
 .sticky-top{position:sticky;top:0;z-index:15;background:var(--surface);border-bottom:1px solid var(--line)}
 .brand{display:inline-flex;align-items:center;gap:10px;font-weight:800;color:var(--ink);text-decoration:none;letter-spacing:-.6px;flex-shrink:0}
 .brand{display:inline-flex;align-items:center;gap:10px;font-weight:800;color:var(--ink);text-decoration:none;letter-spacing:-.5px;flex-shrink:0}
-.brand .brand-logo{width:40px;height:40px;border-radius:23%;box-shadow:0 4px 12px rgba(252,128,25,.32);flex:none;transition:transform .2s ease;display:block}
+.brand .brand-logo{width:40px;height:40px;border-radius:50%;box-shadow:0 4px 12px rgba(252,128,25,.32);flex:none;transition:transform .2s ease;display:block}
 .brand:hover .brand-logo{transform:rotate(-6deg) scale(1.05)}
 .brand .brand-mark{display:none}
 .brand .brand-name{font-size:17px;font-weight:800;white-space:nowrap;color:var(--ink)}
@@ -168,7 +168,7 @@ a{color:inherit}
 .footer::before{content:"";position:absolute;inset:0;background-image:var(--mandala-pattern);opacity:.3;pointer-events:none}
 .footer-grid{max-width:1184px;margin:auto;display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:36px;position:relative;z-index:1}
 .footer-brand{display:grid;gap:12px;align-content:start;justify-items:start}
-.footer-brand .brand-logo{width:52px;height:52px;border-radius:23%;box-shadow:0 8px 20px rgba(0,0,0,.35);flex:none;display:block}
+.footer-brand .brand-logo{width:52px;height:52px;border-radius:50%;box-shadow:0 8px 20px rgba(0,0,0,.35);flex:none;display:block}
 .footer-brand strong{color:#fff;font-size:18px;letter-spacing:-.5px;font-weight:800}
 .footer-brand strong b{color:var(--accent)}
 .footer-brand p{margin:0;font-size:13px;line-height:1.6;max-width:280px;color:#e8d5c4}

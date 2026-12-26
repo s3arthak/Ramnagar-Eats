@@ -133,7 +133,7 @@ export function LoginPage() {
     <div className="login-page">
       <section className="login-panel">
         <a className="brand" href="/" aria-label="Ramnagar Eats home">
-          <img className="brand-lockup" src="/logo.png?v=2" alt="Ramnagar Eats logo" width="108" height="108" />
+          <img className="brand-lockup" src="/logo.png?v=2" alt="Ramnagar Eats logo" width="108" height="108" style={{borderRadius:"50%",objectFit:"cover"}} />
         </a>
         <p className="eyebrow">RESTAURANT PARTNER</p>
         <h1>

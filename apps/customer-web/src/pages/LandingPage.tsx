@@ -64,7 +64,7 @@ export function LandingPage() {
         <div className="landing-orb landing-orb--one" aria-hidden="true" />
         <div className="landing-orb landing-orb--two" aria-hidden="true" />
         <section className="landing-card">
-          <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" />
+          <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" style={{borderRadius:"50%",objectFit:"cover"}} />
           <h1 id="landing-title">App is ready</h1>
           <p>Open it from your home screen to start ordering.</p>
           <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/"; }}>
@@ -84,7 +84,7 @@ export function LandingPage() {
       <section className="landing-hero">
         <div className="landing-copy">
           <div className="landing-brand">
-            <img className="landing-logo" src="/logo.png?v=2" alt="" width="44" height="44" />
+            <img className="landing-logo" src="/logo.png?v=2" alt="" width="44" height="44" style={{borderRadius:"50%",objectFit:"cover"}} />
             <span>Ramnagar <b>Eats</b></span>
           </div>
           <h1 id="landing-title">
@@ -111,7 +111,7 @@ export function LandingPage() {
             <div className="landing-phone-notch" />
             <div className="landing-phone-screen">
               <div className="landing-phone-top">
-                <img src="/logo.png?v=2" alt="" width="34" height="34" />
+                <img src="/logo.png?v=2" alt="" width="34" height="34" style={{borderRadius:"50%",objectFit:"cover"}} />
                 <span>Ramnagar Eats</span>
               </div>
               <div className="landing-phone-search">Search restaurants or dishes</div>
