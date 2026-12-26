@@ -1,4 +1,4 @@
-@import "../../../../../shared/design-tokens.css";
+@import "../../design-tokens.css";
 .ui-button{border:0;border-radius:12px;font:inherit;font-weight:800;min-height:44px;padding:0 var(--space-4);cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px}
 .ui-button:hover:not(:disabled){transform:translateY(-1px);box-shadow:var(--shadow-sm)}
 .ui-button:active:not(:disabled){transform:scale(.97)}
