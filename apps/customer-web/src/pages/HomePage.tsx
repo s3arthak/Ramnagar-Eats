@@ -171,7 +171,7 @@ export function HomePage() {
           <EmptyState
             icon={<MapPin size={30} />}
             title="New local restaurants are joining soon"
-            copy={`We only show restaurants that deliver within our ${place.label} service area.`}
+            copy={`We only show restaurants that deliver to ${place.label}.`}
           />
         ) : (
           <>

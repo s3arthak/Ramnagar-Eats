@@ -137,11 +137,11 @@ export function LoginPage() {
         </a>
         <p className="eyebrow">RESTAURANT PARTNER</p>
         <h1>
-          Run your service
+          Manage your restaurant
           <br />
-          with clarity.
+          with ease.
         </h1>
-        <p>Manage your menu, accept orders, and keep your kitchen moving from one focused workspace.</p>
+        <p>Manage your menu, accept orders, and keep your kitchen running.</p>
       </section>
       <section className="login-form">
         <div>
@@ -161,9 +161,9 @@ export function LoginPage() {
               <p className="auth-switch">
                 New restaurant?{" "}
                 <button type="button" onClick={() => setStage("email")}>
-                  Join the platform
+                  Join us
                 </button>{" "}
-                Same flow.
+                Same steps.
               </p>
             </div>
           )}

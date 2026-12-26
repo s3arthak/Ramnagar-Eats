@@ -43,7 +43,7 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
       <>
         <header>
           <div>
-            <p className="eyebrow">RESTAURANT WORKSPACE</p>
+            <p className="eyebrow">RESTAURANT DASHBOARD</p>
             <h1>Dashboard</h1>
           </div>
         </header>
@@ -64,7 +64,7 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
   const cards: [string, string, string][] = [
     ["New orders", String(data.stats.pendingOrders), "Awaiting action"],
     ["Preparing / active", String(data.stats.activeOrders), "In the kitchen or on the way"],
-    ["Ready", String(data.stats.readyOrders), "Ready to dispatch"],
+    ["Ready", String(data.stats.readyOrders), "Ready to go"],
     ["Today's revenue", inr(data.stats.todayRevenue), `${data.stats.todayOrders} order${data.stats.todayOrders === 1 ? "" : "s"} today`],
   ];
 
@@ -72,7 +72,7 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
     <>
       <header>
         <div>
-          <p className="eyebrow">RESTAURANT WORKSPACE</p>
+          <p className="eyebrow">RESTAURANT DASHBOARD</p>
           <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {data.restaurant.name}.</h1>
         </div>
         <span className={`status ${data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false ? "delivered" : "cancelled"}`}>

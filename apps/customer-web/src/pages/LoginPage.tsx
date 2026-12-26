@@ -263,7 +263,7 @@ export function LoginPage() {
             {needsAccount && gemail ? (
               <p className="auth-copy">
                 We couldn&apos;t find an account for <strong>{gemail}</strong>. Enter your email, name and mobile below.
-                we&apos;ll verify your email with a code, then you&apos;re in.
+                We&apos;ll verify your email with a code, then you&apos;re in.
               </p>
             ) : (
               <p className="auth-copy">Tell us your email and we&apos;ll send a 6-digit code to verify it.</p>

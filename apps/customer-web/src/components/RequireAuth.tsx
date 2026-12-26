@@ -10,7 +10,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="content">
-        <Spinner label="Checking your session…" />
+        <Spinner label="Checking your account…" />
       </div>
     );
   }

@@ -191,7 +191,7 @@ export function AdminPage() {
     try {
       await api.patch("/admin/service-area", serviceArea);
       setNotice("Delivery area updated. Customers see the new radius immediately.");
-      push("📍 Delivery area saved", { body: "Customers are now measured against the new center and radius.", tone: "success" });
+      push("📍 Delivery area saved", { body: "Customers in this area are updated.", tone: "success" });
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not update the delivery area");
       push(caught instanceof Error ? caught.message : "Could not update the delivery area", { tone: "danger" });
@@ -264,7 +264,7 @@ export function AdminPage() {
       return;
     }
     if (!test) {
-      const audience = notificationForm.type === "PROMOTION" ? "customers who opted in to promotions" : "all eligible customers";
+      const audience = notificationForm.type === "PROMOTION" ? "customers who turned on offers" : "all customers";
       if (!window.confirm(`Send "${title}" to ${audience}?\n\nThis sends immediately and cannot be undone.`)) return;
     }
     setNotice("");
@@ -317,7 +317,7 @@ export function AdminPage() {
             ["Total orders", String(metrics.totalOrders), "All time"],
             ["Today's orders", String(metrics.todayOrders), "Since midnight"],
             ["Active orders", String(metrics.activeOrders), "In progress"],
-            ["Restaurants", String(metrics.restaurants), "Active on platform"],
+            ["Restaurants", String(metrics.restaurants), "Online"],
             ["Customers", String(metrics.customers), "Registered"],
             ["Revenue", inr(metrics.revenue), "Delivered orders"],
           ].map(([label, value, note]) => (
@@ -438,7 +438,7 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Delivery area</h3>
-            <p>This is the service center customers are measured against. Orders to addresses outside the radius are rejected by the backend.</p>
+            <p>This is the center for your delivery area. Orders outside this area are not accepted.</p>
           </div>
           <div className="form-grid">
             <label>
@@ -575,7 +575,7 @@ export function AdminPage() {
             <h3>Notifications</h3>
             <p>
               Send one announcement or promotion. Test with your own device first. Broadcasts to customers respect their
-              promotional preference, and every send is recorded in the audit list below.
+              offers setting, and every send is listed below.
             </p>
           </div>
 
