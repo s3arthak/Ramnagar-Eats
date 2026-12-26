@@ -3,7 +3,8 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "./context/AuthContext";
 import { Shell } from "./components/Shell";
-import { FoodSpinner } from "./components/FoodSpinner";
+import { AppSplashScreen } from "./components/AppSplashScreen";
+import { AppLoader } from "./components/AppLoader";
 import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
 import { NotificationPrompt } from "./components/NotificationPrompt";
 import { LandingPage } from "./pages/LandingPage";
@@ -25,7 +26,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ defa
 const HistoryPage = lazy(() => import("./pages/HistoryPage").then((m) => ({ default: m.HistoryPage })));
 
 function Fallback() {
-  return <FoodSpinner />;
+  return <AppLoader variant="fullscreen" text="Loading…" />;
 }
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
           <LandingPage />
         ) : (
           <AuthProvider>
+            <AppSplashScreen />
             <Routes>
               <Route path="/login" element={<Suspense fallback={<Fallback />}><LoginPage /></Suspense>} />
               <Route path="/oauth/callback" element={<Suspense fallback={<Fallback />}><OAuthCallbackPage /></Suspense>} />

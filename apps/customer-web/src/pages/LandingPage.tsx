@@ -63,7 +63,7 @@ export function LandingPage() {
         <div className="landing-orb landing-orb--one" aria-hidden="true" />
         <div className="landing-orb landing-orb--two" aria-hidden="true" />
         <section className="landing-card">
-          <img className="landing-logo" src="/logo-mark.svg" alt="Ramnagar Eats" width="72" height="72" />
+          <img className="landing-logo" src="/logo.png" alt="Ramnagar Eats" width="72" height="72" />
           <h1 id="landing-title">App is ready</h1>
           <p>Open it from your home screen to start ordering.</p>
         </section>
@@ -80,7 +80,7 @@ export function LandingPage() {
       <section className="landing-hero">
         <div className="landing-copy">
           <div className="landing-brand">
-            <img className="landing-logo" src="/logo-mark.svg" alt="" width="44" height="44" />
+            <img className="landing-logo" src="/logo.png" alt="" width="44" height="44" />
             <span>Ramnagar <b>Eats</b></span>
           </div>
           <h1 id="landing-title">
@@ -114,7 +114,7 @@ export function LandingPage() {
             <div className="landing-phone-notch" />
             <div className="landing-phone-screen">
               <div className="landing-phone-top">
-                <img src="/logo-mark.svg" alt="" width="34" height="34" />
+                <img src="/logo.png" alt="" width="34" height="34" />
                 <span>Ramnagar Eats</span>
               </div>
               <div className="landing-phone-card">

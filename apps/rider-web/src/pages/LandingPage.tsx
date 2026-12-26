@@ -61,7 +61,7 @@ export function LandingPage() {
     return (
       <main className="landing-page landing-page--installed" aria-labelledby="landing-title">
         <section className="landing-card">
-          <img className="landing-logo" src="/logo-mark.svg" alt="Ramnagar Eats" width="72" height="72" />
+          <img className="landing-logo" src="/logo.png" alt="Ramnagar Eats" width="72" height="72" />
           <h1 id="landing-title">Rider app is ready</h1>
           <p>Open the installed app to accept and deliver orders.</p>
         </section>
@@ -74,7 +74,7 @@ export function LandingPage() {
       <section className="landing-hero">
         <div className="landing-copy">
           <div className="landing-brand">
-            <img className="landing-logo" src="/logo-mark.svg" alt="" width="44" height="44" />
+            <img className="landing-logo" src="/logo.png" alt="" width="44" height="44" />
             <span>Ramnagar <b>Eats</b></span>
           </div>
           <h1 id="landing-title">

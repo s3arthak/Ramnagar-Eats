@@ -2,7 +2,7 @@ const CACHE_PREFIX = "ramnagar-restaurant-static-";
 const CACHE_VERSION = "v1";
 const STATIC_CACHE = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
-const PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest", "/favicon.svg", "/logo-mark.svg"];
+const PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest", "/favicon.ico", "/logo.png"];
 
 const STATIC_DESTINATIONS = new Set(["style", "script", "font", "image", "manifest"]);
 

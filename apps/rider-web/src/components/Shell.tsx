@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { FoodSpinner } from "./FoodSpinner";
+import { AppLogo } from "./AppLogo";
 import { History, Home, LogOut, Truck } from "lucide-react";
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -13,7 +14,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* Top bar */}
       <header className="rider-topbar">
         <a className="brand" href="/" aria-label="Ramnagar Eats rider">
-          <img className="brand-mark" src="/logo-mark.svg" alt="" width="34" height="34" />
+          <AppLogo size="sm" />
           <span className="brand-name">RAMNAGAR <b>EATS</b></span>
           <span className="brand-badge">RIDER</span>
         </a>

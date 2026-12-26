@@ -12,7 +12,8 @@ import { ToastProvider } from "./context/ToastContext";
 import { api } from "./lib/api";
 import type { RestaurantProfile } from "./lib/types";
 import { Shell } from "./components/Shell";
-import { FoodSpinner } from "./components/FoodSpinner";
+import { AppSplashScreen } from "./components/AppSplashScreen";
+import { AppLoader } from "./components/AppLoader";
 import { NotificationPrompt } from "./components/NotificationPrompt";
 import { PwaUpdatePrompt } from "./components/PwaUpdatePrompt";
 import { LandingPage } from "./pages/LandingPage";
@@ -28,7 +29,7 @@ const RestaurantPage = lazy(() => import("./pages/RestaurantPage").then((m) => (
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 
 function PageFallback() {
-  return <FoodSpinner />;
+  return <AppLoader variant="fullscreen" text="Loading…" />;
 }
 
 function Workspace() {
@@ -51,7 +52,7 @@ function Workspace() {
   }, [user, loading, navigate]);
 
   if (loading) {
-    return <div className="boot-screen"><FoodSpinner label="Loading…" /></div>;
+    return <AppLoader variant="fullscreen" text="Loading…" />;
   }
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -112,6 +113,7 @@ export default function App() {
       ) : (
         <AuthProvider>
           <ToastProvider>
+            <AppSplashScreen />
             <Root />
             <NotificationPrompt />
             <PwaUpdatePrompt />

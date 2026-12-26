@@ -15,6 +15,8 @@ import { CartProvider } from "./context/CartContext";
 import { LocationProvider } from "./context/LocationContext";
 import { ToastProvider } from "./context/ToastContext";
 import { Layout } from "./components/Layout";
+import { AppSplashScreen } from "./components/AppSplashScreen";
+import { AppLoader } from "./components/AppLoader";
 import { CartDrawer } from "./components/CartDrawer";
 import { RequireAuth } from "./components/RequireAuth";
 import { InstallPrompt } from "./components/InstallPrompt";
@@ -39,14 +41,7 @@ const OrderDetailPage = lazy(() => import("./pages/OrderDetailPage").then((m) =>
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
 function PageFallback() {
-  return (
-    <div className="state-view" role="status" style={{ margin: "48px auto", maxWidth: 520 }}>
-      <div className="food-spinner-wrap">
-        <span className="food-spinner-emoji" aria-hidden="true">🍛</span>
-      </div>
-      <p>Loading…</p>
-    </div>
-  );
+  return <AppLoader variant="fullscreen" text="Loading…" />;
 }
 
 function ScrollToTop() {
@@ -181,6 +176,7 @@ export default function App() {
           <AuthProvider>
             <LocationProvider>
               <CartProvider>
+                <AppSplashScreen />
                 <Shell />
               </CartProvider>
             </LocationProvider>

@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { FoodSpinner } from "./FoodSpinner";
+import { AppLogo } from "./AppLogo";
 import { getSocket } from "../lib/socket";
 import type { Order, RestaurantProfile } from "../lib/types";
 import { api } from "../lib/api";
@@ -98,7 +99,7 @@ export function Shell({ children, restaurant, onRestaurantChange, isAdmin }: { c
           <X size={22} />
         </button>
         <a className="brand" href="/" aria-label="Ramnagar Eats home">
-          <img className="brand-mark" src="/logo-mark.svg" alt="" width="32" height="32" />
+          <AppLogo size="sm" />
           <span className="brand-name">RAMNAGAR <b>EATS</b></span>
         </a>
         <p className="restaurant-name">{restaurant?.name ?? "Set up your restaurant"}</p>

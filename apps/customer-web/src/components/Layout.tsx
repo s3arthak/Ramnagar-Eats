@@ -4,6 +4,7 @@ import { ClipboardList, House, LogOut, MapPin, ReceiptText, Search, ShoppingBag,
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useLocation } from "../context/LocationContext";
+import { AppLogo } from "./AppLogo";
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -16,7 +17,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="app">
       <header className="topbar sticky-top">
         <Link className="brand" to="/" aria-label="Ramnagar Eats home">
-          <img className="brand-logo" src="/logo-mark.svg" alt="" width="40" height="40" />
+          <AppLogo size="sm" />
           <span className="brand-name">Ramnagar <b>Eats</b></span>
         </Link>
         <Link className="location-button" to="/addresses" aria-label={`Delivery address: ${place.label}`}>
@@ -73,7 +74,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <footer className="footer">
         <div className="footer-grid">
           <div className="footer-brand">
-            <img className="brand-logo" src="/logo-mark.svg" alt="" width="52" height="52" />
+            <AppLogo size="md" />
             <strong>Ramnagar <b>Eats</b></strong>
             <p>Local food from independent kitchens, delivered fast to your door.</p>
           </div>
