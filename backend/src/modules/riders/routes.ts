@@ -6,6 +6,7 @@ import { User, type RiderStatus } from "../../models/User.js";
 import { Order, type OrderStatus } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
 import { sendPushToUser } from "../../services/push.js";
+import { notifyAdmins, notifyRestaurantOwner } from "../../services/inbox.js";
 import { emailService } from "../../services/email.js";
 import { assertTransition, RIDER_TRANSITIONS } from "../../services/order-status.js";
 import { emitOrder, emitToUser, getIo } from "../../sockets/index.js";
@@ -56,6 +57,12 @@ router.post(
       "name phone email role avatar riderStatus riderApproval vehicleType vehicleNumber deliveryArea",
     );
     if (!user) throw notFound("Account not found", "ACCOUNT_NOT_FOUND");
+    void notifyAdmins({
+      type: "RIDER_APPLICATION",
+      title: "New rider application",
+      body: `${user.name} applied to deliver in ${user.deliveryArea ?? "your area"}.`,
+      url: "/admin/riders",
+    });
     // Issue a fresh token with the correct RIDER role
     const token = signAccessToken(user.id, user.role as any);
     return ok(response, { user: riderPublicUser(user), token });
@@ -256,6 +263,12 @@ router.post(
         tag: `order-${order.id}`,
       }).catch(() => undefined);
     }
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "ORDER_UPDATE",
+      title: `Rider accepted ${order.orderNumber}`,
+      body: `${user.name} accepted the delivery and is on the way.`,
+      url: "/orders",
+    });
 
     return ok(response, { order: orderDto(order) });
   }),
@@ -292,6 +305,12 @@ router.post(
     } catch {
       /* sockets not initialized */
     }
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "ORDER_UPDATE",
+      title: `Rider declined ${order.orderNumber}`,
+      body: "The order is back in Ready. Assign another rider or deliver it yourself.",
+      url: "/orders",
+    });
 
     return ok(response, { message: "Delivery rejected" });
   }),
@@ -347,6 +366,12 @@ router.post(
     const otp = String(Math.floor(100000 + Math.random() * 900000));
     order.deliveryOtp = otp;
     await order.save();
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "ORDER_UPDATE",
+      title: `Order ${order.orderNumber} picked up`,
+      body: "The rider collected the order from your kitchen.",
+      url: "/orders",
+    });
 
     return ok(response, { order: orderDto(order), deliveryOtp: otp });
   }),
@@ -433,6 +458,18 @@ router.post(
       url: `/orders/${order.id}`,
       tag: `order-${order.id}`,
     }).catch(() => undefined);
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "ORDER_DELIVERED",
+      title: `Order ${order.orderNumber} delivered`,
+      body: `Delivery completed by ${user?.name ?? "the rider"}.`,
+      url: "/orders",
+    });
+    void notifyAdmins({
+      type: "ORDER_DELIVERED",
+      title: `Order delivered · ${order.orderNumber}`,
+      body: `${order.restaurantName} · ₹${order.total}`,
+      url: "/admin/orders",
+    });
 
     return ok(response, { order: orderDto(order), message: "Delivery completed" });
   }),

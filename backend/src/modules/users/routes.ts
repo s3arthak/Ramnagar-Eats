@@ -5,6 +5,7 @@ import { Address } from "../../models/Address.js";
 import { HelpTicket } from "../../models/HelpTicket.js";
 import { Order } from "../../models/Order.js";
 import { UserNotification } from "../../models/UserNotification.js";
+import { notifyAdmins, notifyRestaurantOwner } from "../../services/inbox.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
@@ -140,6 +141,18 @@ router.post(
       subject: parsed.data.subject,
       message: parsed.data.message,
     });
+    void notifyRestaurantOwner(restaurantId, {
+      type: "HELP_TICKET",
+      title: "New customer help request",
+      body: `${ticket.subject}${orderNumber ? ` · ${orderNumber}` : ""}`,
+      url: "/help",
+    });
+    void notifyAdmins({
+      type: "HELP_TICKET",
+      title: "New customer help request",
+      body: `${ticket.subject}${orderNumber ? ` · ${orderNumber}` : ""}`,
+      url: "/admin/help",
+    });
     return ok(response, { ticket: helpTicketDto(ticket) }, 201);
   }),
 );
@@ -153,6 +166,18 @@ router.post(
     if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
     ticket.replies.push({ authorRole: "CUSTOMER", authorId: request.user!.id as any, message: parsed.data.message });
     await ticket.save();
+    void notifyRestaurantOwner(ticket.restaurantId.toString(), {
+      type: "HELP_REPLY",
+      title: "Customer replied to a help ticket",
+      body: `${ticket.subject}: ${parsed.data.message.slice(0, 120)}`,
+      url: "/help",
+    });
+    void notifyAdmins({
+      type: "HELP_REPLY",
+      title: "Customer replied to a help ticket",
+      body: `${ticket.subject}: ${parsed.data.message.slice(0, 120)}`,
+      url: "/admin/help",
+    });
     return ok(response, { ticket: helpTicketDto(ticket) });
   }),
 );

@@ -1027,7 +1027,24 @@ async function main() {
     await request(base, `/api/v1/restaurant/orders/${skipPickup.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "PREPARING" }) }, ownerToken);
     await request(base, `/api/v1/restaurant/orders/${skipPickup.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "READY" }) }, ownerToken);
     const skipToDelivery = await request(base, `/api/v1/restaurant/orders/${skipPickup.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "OUT_FOR_DELIVERY" }) }, ownerToken);
-    check("READY → OUT_FOR_DELIVERY without PICKED_UP is rejected", skipToDelivery.status === 409 && skipToDelivery.body.code === "INVALID_STATUS_TRANSITION");
+    check("restaurant can self-deliver READY → OUT_FOR_DELIVERY when no rider is enabled", skipToDelivery.status === 200 && skipToDelivery.body.order.status === "OUT_FOR_DELIVERY", JSON.stringify(skipToDelivery.body));
+    // Inbox notifications: the owner and every admin are alerted for the new order.
+    const ownerInbox = await request(base, "/api/v1/inbox", {}, ownerToken);
+    check("restaurant inbox receives a new-order alert", ownerInbox.status === 200 && ownerInbox.body.notifications.some((n: any) => n.type === "NEW_ORDER") && ownerInbox.body.unreadCount >= 1, JSON.stringify(ownerInbox.body));
+    const adminForInbox = await loginUser("ramnagareats@gmail.com", "ADMIN");
+    const adminInbox = await request(base, "/api/v1/inbox", {}, adminForInbox.body.token);
+    check("admin inbox receives order alerts", adminInbox.status === 200 && adminInbox.body.notifications.some((n: any) => n.type === "NEW_ORDER"), JSON.stringify(adminInbox.body));
+    const unreadBefore = await request(base, "/api/v1/inbox/unread-count", {}, ownerToken);
+    check("inbox unread count is exposed", unreadBefore.status === 200 && unreadBefore.body.unreadCount >= 1);
+    const firstNotification = ownerInbox.body.notifications[0];
+    const readOne = await request(base, `/api/v1/inbox/${firstNotification.id}/read`, { method: "PATCH" }, ownerToken);
+    check("owner can mark a notification read", readOne.status === 200 && Boolean(readOne.body.notification.readAt));
+    const readAll = await request(base, "/api/v1/inbox/read-all", { method: "POST" }, ownerToken);
+    check("owner can mark all notifications read", readAll.status === 200 && readAll.body.updated >= 0);
+    const afterReadAll = await request(base, "/api/v1/inbox/unread-count", {}, ownerToken);
+    check("unread count is zero after read-all", afterReadAll.status === 200 && afterReadAll.body.unreadCount === 0);
+    const customerInbox = await request(base, "/api/v1/inbox", {}, customer.body.token);
+    check("customer inbox receives order status alerts", customerInbox.status === 200 && customerInbox.body.notifications.length >= 1, JSON.stringify(customerInbox.body));
 
     const deliveredOrder = await request(base, `/api/v1/orders/${orderId}`, {}, customer.body.token);
     check("customer sees updated status", deliveredOrder.body.order.status === "DELIVERED" && deliveredOrder.body.order.statusHistory.length === 9);
@@ -1035,6 +1052,8 @@ async function main() {
     // Feedback: only after delivery, once per order, updates the restaurant rating.
     const earlyFeedback = await request(base, `/api/v1/orders/${skipPickup.body.order.id}/feedback`, { method: "POST", body: JSON.stringify({ rating: 5 }) }, customer.body.token);
     check("feedback rejected before delivery", earlyFeedback.status === 409 && earlyFeedback.body.code === "ORDER_NOT_DELIVERED");
+    const selfDelivered = await request(base, `/api/v1/restaurant/orders/${skipPickup.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "DELIVERED" }) }, ownerToken);
+    check("restaurant can mark self-delivered order DELIVERED", selfDelivered.status === 200 && selfDelivered.body.order.status === "DELIVERED", JSON.stringify(selfDelivered.body));
     const ratingBefore = (await request(base, "/api/v1/restaurants?limit=50")).body.restaurants.find((r: any) => r.id === biryani.id)?.rating;
     const feedback = await request(base, `/api/v1/orders/${orderId}/feedback`, { method: "POST", body: JSON.stringify({ rating: 5, comment: "Great biryani!" }) }, customer.body.token);
     check("feedback accepted after delivery", feedback.status === 201 && feedback.body.feedback.rating === 5);
@@ -1314,6 +1333,8 @@ async function main() {
     await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "CONFIRMED" }) }, ownerLogin.body.token);
     await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "PREPARING" }) }, ownerLogin.body.token);
     await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "READY" }) }, ownerLogin.body.token);
+    const riderEnabledSkip = await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "OUT_FOR_DELIVERY" }) }, ownerLogin.body.token);
+    check("READY → OUT_FOR_DELIVERY is rejected once a rider is enabled", riderEnabledSkip.status === 409 && riderEnabledSkip.body.code === "INVALID_STATUS_TRANSITION", JSON.stringify(riderEnabledSkip.body));
     const reassigned = await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/assign-rider`, {
       method: "POST",
       body: JSON.stringify({ riderId: riderRegister.body.user.id }),
@@ -1446,14 +1467,20 @@ async function main() {
     const menu = await request(base, `/api/v1/restaurants/${biryani.id}/menu`);
     const item = menu.body.categories.flatMap((c: any) => c.items).find((i: any) => i.isAvailable);
 
+    const adminSocketLogin = await loginUser("ramnagareats@gmail.com", "ADMIN");
     let customerSocket: any;
     let ownerSocket: any;
+    let adminSocket: any;
     try {
       customerSocket = await connectSocket(customerToken);
       ownerSocket = await connectSocket(ownerLogin.body.token);
-      check("customer + owner sockets connect with JWT", true);
+      adminSocket = await connectSocket(adminSocketLogin.body.token);
+      check("customer + owner + admin sockets connect with JWT", true);
 
       const ownerNew = once(ownerSocket, "order:new");
+      const ownerNotice = once(ownerSocket, "notification:new");
+      const adminNew = once(adminSocket, "order:new");
+      const adminNotice = once(adminSocket, "notification:new");
       const customerUpdated = once(customerSocket, "order:updated");
       const created = await request(base, "/api/v1/orders", {
         method: "POST",
@@ -1466,8 +1493,14 @@ async function main() {
       }, customerToken);
       const newEvent = await ownerNew;
       const updatedEvent = await customerUpdated;
+      const adminEvent = await adminNew;
+      const ownerInboxEvent = await ownerNotice;
+      const adminInboxEvent = await adminNotice;
       check("restaurant receives order:new in real time", newEvent.order?.id === created.body.order.id, JSON.stringify(newEvent));
+      check("admin receives order:new in real time", adminEvent.order?.id === created.body.order.id, JSON.stringify(adminEvent));
       check("customer receives order:updated in real time", updatedEvent.order?.id === created.body.order.id);
+      check("restaurant receives a live inbox alert for the new order", ownerInboxEvent.type === "NEW_ORDER", JSON.stringify(ownerInboxEvent));
+      check("admin receives a live inbox alert for the new order", adminInboxEvent.type === "NEW_ORDER", JSON.stringify(adminInboxEvent));
 
       const customerUpdate = once(customerSocket, "order:updated");
       await request(base, `/api/v1/restaurant/orders/${created.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "CONFIRMED" }) }, ownerLogin.body.token);
@@ -1476,6 +1509,7 @@ async function main() {
     } finally {
       customerSocket?.disconnect();
       ownerSocket?.disconnect();
+      adminSocket?.disconnect();
     }
 
     let unauthorized: any;

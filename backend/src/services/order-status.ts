@@ -16,6 +16,18 @@ export const RESTAURANT_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   DELIVERY_FAILED: [],
 };
 
+/**
+ * When the admin has enabled no rider for a restaurant, the restaurant can
+ * fulfil the order itself: it may move READY straight to delivery and mark it
+ * delivered without a rider assignment.
+ */
+export const SELF_DELIVERY_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  ...RESTAURANT_TRANSITIONS,
+  READY: ["READY", "RIDER_ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"],
+  PICKED_UP: ["OUT_FOR_DELIVERY", "DELIVERED"],
+  OUT_FOR_DELIVERY: ["OUT_FOR_DELIVERY", "DELIVERED", "DELIVERY_FAILED"],
+};
+
 /** Statuses a rider can move an order to, per current status. */
 export const RIDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PLACED: [],
@@ -35,6 +47,10 @@ export const RIDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 export const CUSTOMER_CANCELABLE: OrderStatus[] = ["PLACED", "CONFIRMED"];
 
 export const TERMINAL_STATUSES: OrderStatus[] = ["DELIVERED", "CANCELLED", "DELIVERY_FAILED"];
+
+export function transitionsForRestaurant(hasEnabledRiders: boolean): Record<OrderStatus, OrderStatus[]> {
+  return hasEnabledRiders ? RESTAURANT_TRANSITIONS : SELF_DELIVERY_TRANSITIONS;
+}
 
 export function assertTransition(current: OrderStatus, next: OrderStatus, allowed: Record<OrderStatus, OrderStatus[]>) {
   if (!allowed[current]?.includes(next)) {

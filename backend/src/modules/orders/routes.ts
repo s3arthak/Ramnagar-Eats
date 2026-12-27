@@ -3,6 +3,7 @@ import { z } from "zod";
 import { config } from "../../config.js";
 import { sendPushToUser } from "../../services/push.js";
 import { sendOrderAlert } from "../../services/orderAlertService.js";
+import { notifyAdmins, notifyRestaurantOwner } from "../../services/inbox.js";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
 import { Address } from "../../models/Address.js";
 import { MenuItem } from "../../models/Menu.js";
@@ -182,6 +183,20 @@ router.post(
       }).catch(() => undefined);
     }
 
+    // In-app alerts for the restaurant owner and every admin.
+    void notifyRestaurantOwner(restaurant.id.toString(), {
+      type: "NEW_ORDER",
+      title: `New order · ${config.currency}${total}`,
+      body: `${orderNumber} · ${orderItems.reduce((sum, item) => sum + item.quantity, 0)} item(s) — ${address.label}, ${address.pincode}`,
+      url: "/orders",
+    }).catch(() => undefined);
+    void notifyAdmins({
+      type: "NEW_ORDER",
+      title: `New order at ${restaurant.name}`,
+      body: `${orderNumber} · ${config.currency}${total} · ${address.label}`,
+      url: "/admin/orders",
+    });
+
     try {
       emitOrder(getIo(), order, "order:new");
       emitOrder(getIo(), order, "order:updated");
@@ -231,6 +246,18 @@ router.patch(
     order.status = "CANCELLED";
     order.statusHistory.push({ status: "CANCELLED", at: new Date() });
     await order.save();
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "ORDER_CANCELLED",
+      title: `Order cancelled · ${order.orderNumber}`,
+      body: `The customer cancelled ${order.orderNumber} (${config.currency}${order.total}).`,
+      url: "/orders",
+    }).catch(() => undefined);
+    void notifyAdmins({
+      type: "ORDER_CANCELLED",
+      title: `Order cancelled · ${order.orderNumber}`,
+      body: `Cancelled at ${order.restaurantName} by the customer.`,
+      url: "/admin/orders",
+    });
     try {
       emitOrder(getIo(), order, "order:updated");
     } catch {
@@ -299,6 +326,12 @@ router.post(
     const previous = await Restaurant.findById(order.restaurantId).select("rating");
     const rating = aggregate[0] ? Math.round(aggregate[0].avg * 10) / 10 : (previous?.rating ?? 4);
     await Restaurant.updateOne({ _id: order.restaurantId }, { rating, ratingCount: count });
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "NEW_REVIEW",
+      title: `New ${parsed.data.rating}-star review`,
+      body: parsed.data.comment ? parsed.data.comment.slice(0, 140) : `Order ${order.orderNumber} was rated ${parsed.data.rating}/5.`,
+      url: "/dashboard",
+    });
 
     return ok(response, { feedback: { orderId: order._id.toString(), rating: parsed.data.rating, comment: parsed.data.comment ?? "" }, message: "Thanks for rating this order" }, 201);
   }),

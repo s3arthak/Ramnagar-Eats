@@ -7,7 +7,8 @@ import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
 import { emailService } from "../../services/email.js";
 import { sendPushToUser } from "../../services/push.js";
-import { assertTransition, RESTAURANT_TRANSITIONS } from "../../services/order-status.js";
+import { notifyAdmins, notifyUsers } from "../../services/inbox.js";
+import { assertTransition, transitionsForRestaurant } from "../../services/order-status.js";
 import { emitOrder, emitToUser, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
 import { deliveredEmailDetails } from "../../utils/order-email.js";
@@ -17,6 +18,14 @@ const router = Router();
 
 async function ownedRestaurant(request: AuthRequest) {
   return Restaurant.findOne({ ownerId: request.user!.id });
+}
+
+/** True when the admin has enabled at least one approved rider for this restaurant. */
+async function hasEnabledRiders(restaurant: any): Promise<boolean> {
+  const riderIds = (restaurant.riderIds ?? []).map((id: any) => id.toString());
+  if (riderIds.length === 0) return false;
+  const count = await User.countDocuments({ _id: { $in: riderIds }, role: "RIDER", riderApproval: "APPROVED" });
+  return count > 0;
 }
 
 router.use(authenticate, authorize("RESTAURANT"));
@@ -138,7 +147,8 @@ router.patch(
     if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
     const order = await Order.findOne({ _id: request.params.orderId, restaurantId: restaurant.id });
     if (!order) throw notFound("Order not found", "ORDER_NOT_FOUND");
-    assertTransition(order.status, parsed.data.status, RESTAURANT_TRANSITIONS);
+    const hasRiders = await hasEnabledRiders(restaurant);
+    assertTransition(order.status, parsed.data.status, transitionsForRestaurant(hasRiders));
     order.status = parsed.data.status as OrderStatus;
     order.statusHistory.push({ status: order.status, at: new Date() });
     if (order.status === "DELIVERED" && !order.deliveredAt) order.deliveredAt = new Date();
@@ -149,6 +159,24 @@ router.patch(
       if (customer?.email) {
         void emailService.sendOrderDelivered(customer.email, deliveredEmailDetails(order, customer.name)).catch(() => undefined);
       }
+    }
+    // In-app update for the customer and important alerts for admins.
+    const deliveredNow = order.status === "DELIVERED";
+    void notifyUsers([order.customerId.toString()], {
+      type: "ORDER_UPDATE",
+      title: deliveredNow ? "Order delivered!" : `Order ${order.orderNumber}`,
+      body: deliveredNow
+        ? `Your order from ${order.restaurantName} has been delivered.`
+        : `Your order is now: ${order.status.toLowerCase().replace(/_/g, " ")}`,
+      url: deliveredNow ? `/restaurant/${order.restaurantId}` : `/orders/${order.id}`,
+    }).catch(() => undefined);
+    if (["DELIVERED", "CANCELLED", "DELIVERY_FAILED"].includes(order.status)) {
+      void notifyAdmins({
+        type: "ORDER_STATUS",
+        title: `Order ${order.status.toLowerCase().replace(/_/g, " ")} · ${order.orderNumber}`,
+        body: `${order.restaurantName} marked the order ${order.status.toLowerCase().replace(/_/g, " ")}.`,
+        url: "/admin/orders",
+      });
     }
     // Push notification to the customer (fire-and-forget).
     const isDelivered = order.status === "DELIVERED";
@@ -189,11 +217,24 @@ router.patch(
 router.patch(
   "/status",
   asyncHandler(async (request: AuthRequest, response) => {
-    const parsed = z.object({ isOpen: z.boolean() }).safeParse(request.body);
-    if (!parsed.success) throw badRequest("isOpen must be a boolean", "VALIDATION_ERROR");
-    const restaurant = await Restaurant.findOneAndUpdate({ ownerId: request.user!.id }, { isOpen: parsed.data.isOpen }, { returnDocument: "after" });
+    const parsed = z
+      .object({ isOpen: z.boolean().optional(), isAcceptingOrders: z.boolean().optional() })
+      .refine((value) => value.isOpen !== undefined || value.isAcceptingOrders !== undefined, "Provide isOpen or isAcceptingOrders")
+      .safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? "Invalid status", "VALIDATION_ERROR");
+    const update: Record<string, boolean> = {};
+    if (parsed.data.isOpen !== undefined) update.isOpen = parsed.data.isOpen;
+    if (parsed.data.isAcceptingOrders !== undefined) update.isAcceptingOrders = parsed.data.isAcceptingOrders;
+    const restaurant = await Restaurant.findOneAndUpdate({ ownerId: request.user!.id }, { $set: update }, { returnDocument: "after" });
     if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
-    return ok(response, { restaurant: { id: restaurant.id.toString(), name: restaurant.name, isOpen: restaurant.isOpen } });
+    return ok(response, {
+      restaurant: {
+        id: restaurant.id.toString(),
+        name: restaurant.name,
+        isOpen: restaurant.isOpen,
+        isAcceptingOrders: restaurant.isAcceptingOrders,
+      },
+    });
   }),
 );
 
@@ -218,8 +259,15 @@ router.get(
       Order.find({ restaurantId: restaurant.id }).sort({ createdAt: -1 }).limit(8),
     ]);
 
+    const ridersEnabled = await hasEnabledRiders(restaurant);
     return ok(response, {
-      restaurant: { id: restaurant.id.toString(), name: restaurant.name, isOpen: restaurant.isOpen },
+      restaurant: {
+        id: restaurant.id.toString(),
+        name: restaurant.name,
+        isOpen: restaurant.isOpen,
+        isAcceptingOrders: restaurant.isAcceptingOrders !== false,
+      },
+      ridersEnabled,
       stats: {
         todayOrders,
         pendingOrders,
@@ -278,6 +326,18 @@ router.post(
     if (!ticket) throw notFound("Help ticket not found", "HELP_TICKET_NOT_FOUND");
     ticket.replies.push({ authorRole: "RESTAURANT", authorId: request.user!.id as any, message: parsed.data.message });
     await ticket.save();
+    void notifyUsers([ticket.customerId.toString()], {
+      type: "HELP_REPLY",
+      title: `Reply to your help request`,
+      body: `${restaurant.name} replied: ${parsed.data.message.slice(0, 120)}`,
+      url: "/help",
+    }).catch(() => undefined);
+    void notifyAdmins({
+      type: "HELP_REPLY",
+      title: `Restaurant replied to a help ticket`,
+      body: `${restaurant.name}: ${parsed.data.message.slice(0, 120)}`,
+      url: "/admin/help",
+    });
     return ok(response, { ticket: helpTicketDtoRestaurant(ticket) });
   }),
 );

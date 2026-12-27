@@ -22,18 +22,25 @@ async function start() {
   server.listen(port, () => {
     console.info(`API listening at http://localhost:${port}`);
     if (process.env.NODE_ENV !== "test") {
+      const run = (label: string, job: () => Promise<unknown>) => {
+        void job().catch((error) =>
+          console.warn(`[${label}] job failed:`, error instanceof Error ? error.message : "unknown"),
+        );
+      };
+      // Pending-order reminders + daily admin digest check every 2 minutes.
+      const maintenance = () =>
+        import("./services/scheduled.js").then((m) => m.runScheduledMaintenance());
+      setInterval(() => run("scheduled", maintenance), 2 * 60 * 1000);
+      setTimeout(() => run("scheduled", maintenance), 30_000);
       // Hourly check for orders delivered ~24h ago -> reorder push.
-      setInterval(() => {
-        import("./services/reorder.js")
-          .then((m) => m.runReorderNotifications())
-          .catch((error) => console.warn("[reorder] job failed:", error instanceof Error ? error.message : "unknown"));
-      }, 60 * 60 * 1000);
-      // Run once shortly after startup.
-      setTimeout(() => {
-        import("./services/reorder.js")
-          .then((m) => m.runReorderNotifications())
-          .catch(() => undefined);
-      }, 60_000);
+      const reorder = () =>
+        import("./services/reorder.js").then((m) => m.runReorderNotifications());
+      setInterval(() => run("reorder", reorder), 60 * 60 * 1000);
+      setTimeout(() => run("reorder", reorder), 60_000);
+      // Housekeeping: drop old read notifications every 6 hours.
+      const cleanup = () =>
+        import("./services/scheduled.js").then((m) => m.runNotificationCleanup());
+      setInterval(() => run("cleanup", cleanup), 6 * 60 * 60 * 1000);
     }
   });
 

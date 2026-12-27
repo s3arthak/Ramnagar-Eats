@@ -48,6 +48,7 @@ const orderSchema = new Schema(
     estimatedDeliveryAt: Date,
     deliveredAt: { type: Date, default: null },
     reorderNotificationSentAt: { type: Date, default: null },
+    restaurantReminderSentAt: { type: Date, default: null },
     // --- Rider fields ---
     riderId: { type: Schema.Types.ObjectId, ref: "User" },
     deliveryOtp: { type: String },

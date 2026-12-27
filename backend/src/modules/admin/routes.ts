@@ -16,6 +16,7 @@ import { User } from "../../models/User.js";
 import { getServiceArea, updateServiceArea } from "../../services/service-area.js";
 import { runReorderNotifications } from "../../services/reorder.js";
 import { isPushEnabled, recordAdminNotificationAudit, sendPushToCustomers, sendPushToUser } from "../../services/push.js";
+import { notifyRestaurantOwner, notifyUsers } from "../../services/inbox.js";
 import { NOTIFICATION_TYPES, normalizeNotificationUrl } from "../../utils/notification.js";
 import { orderDto } from "../../utils/order-dto.js";
 import { emitOrder, getIo } from "../../sockets/index.js";
@@ -188,6 +189,14 @@ router.patch(
       ? `${restaurant.name} · ${restaurant.riderIds.length} rider(s) enabled`
       : `${restaurant.name} · ${restaurant.isActive ? "active" : "disabled"}`;
     void logAdminAction(request.user!.id, "Restaurant updated", detail);
+    if (parsed.data.isActive !== undefined) {
+      void notifyRestaurantOwner(restaurant._id.toString(), {
+        type: "RESTAURANT_STATUS",
+        title: parsed.data.isActive ? "Your restaurant is active" : "Your restaurant is disabled",
+        body: parsed.data.isActive ? "Customers can find and order from you again." : "Customers cannot place new orders until an admin re-enables it.",
+        url: "/restaurant",
+      });
+    }
     return ok(response, {
       restaurant: {
         id: restaurant._id.toString(),
@@ -258,6 +267,12 @@ router.patch(
       );
     }
     void logAdminAction(request.user!.id, "Order status updated", `${order.orderNumber} · ${previousStatus} → ${nextStatus}`);
+    void notifyRestaurantOwner(order.restaurantId.toString(), {
+      type: "ORDER_UPDATE",
+      title: `Order ${order.orderNumber} updated`,
+      body: `Admin changed the status to ${nextStatus.toLowerCase().replace(/_/g, " ")}.`,
+      url: "/orders",
+    });
     // Notify the customer about the status change.
     void sendPushToUser(order.customerId.toString(), {
       type: "ORDER_UPDATE",
@@ -426,6 +441,12 @@ router.patch(
     );
     if (!rider) throw notFound("Rider not found", "NOT_FOUND");
     void logAdminAction(request.user!.id, `Rider ${parsed.data.riderApproval.toLowerCase()}`, rider.name);
+    void notifyUsers([rider._id.toString()], {
+      type: "RIDER_APPROVAL",
+      title: parsed.data.riderApproval === "APPROVED" ? "Your rider account is approved" : "Your rider account was rejected",
+      body: parsed.data.riderApproval === "APPROVED" ? "Turn yourself online to start receiving deliveries." : "Contact support if you think this is a mistake.",
+      url: "/profile",
+    }).catch(() => undefined);
     return ok(response, { rider: { id: rider._id.toString(), name: rider.name, riderApproval: rider.riderApproval } });
   }),
 );
@@ -439,7 +460,27 @@ router.get(
     const range = parsed.success ? dateRangeFilter(parsed.data.from, parsed.data.to) : null;
     const orderFilter: Record<string, unknown> = range ? { createdAt: range } : {};
     const revenueMatch: Record<string, unknown> = range ? { status: "DELIVERED", createdAt: range } : { status: "DELIVERED" };
-    const [totalOrders, todayOrders, rangeOrders, activeOrders, restaurants, customers, revenue, rangeRevenue] = await Promise.all([
+    const sevenDaysStart = new Date();
+    sevenDaysStart.setHours(0, 0, 0, 0);
+    sevenDaysStart.setDate(sevenDaysStart.getDate() - 6);
+    const [
+      totalOrders,
+      todayOrders,
+      rangeOrders,
+      activeOrders,
+      restaurants,
+      customers,
+      revenue,
+      rangeRevenue,
+      pendingRiders,
+      onlineRiders,
+      openHelpTickets,
+      pendingMenuItems,
+      todayRevenue,
+      deliveredCount,
+      dailyRows,
+      topRestaurantRows,
+    ] = await Promise.all([
       Order.countDocuments({}),
       Order.countDocuments({ createdAt: { $gte: todayStart } }),
       range ? Order.countDocuments(orderFilter) : Promise.resolve(null),
@@ -448,7 +489,38 @@ router.get(
       User.countDocuments({ role: "CUSTOMER" }),
       Order.aggregate([{ $match: { status: "DELIVERED" } }, { $group: { _id: null, total: { $sum: "$total" } } }]),
       Order.aggregate([{ $match: revenueMatch }, { $group: { _id: null, total: { $sum: "$total" } } }]),
+      User.countDocuments({ role: "RIDER", riderApproval: "PENDING" }),
+      User.countDocuments({ role: "RIDER", riderApproval: "APPROVED", riderStatus: { $in: ["ONLINE", "BUSY"] } }),
+      HelpTicket.countDocuments({ status: "OPEN" }),
+      MenuItem.countDocuments({ approvalStatus: "PENDING" }),
+      Order.aggregate([{ $match: { status: "DELIVERED", createdAt: { $gte: todayStart } } }, { $group: { _id: null, total: { $sum: "$total" } } }]),
+      Order.countDocuments({ status: "DELIVERED" }),
+      Order.aggregate([
+        { $match: { createdAt: { $gte: sevenDaysStart } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Kolkata" } },
+            orders: { $sum: 1 },
+            revenue: { $sum: { $cond: [{ $eq: ["$status", "DELIVERED"] }, "$total", 0] } },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Order.aggregate([
+        { $match: { status: "DELIVERED" } },
+        { $group: { _id: "$restaurantName", orders: { $sum: 1 }, revenue: { $sum: "$total" } } },
+        { $sort: { revenue: -1 } },
+        { $limit: 5 },
+      ]),
     ]);
+    const dailyMap = new Map(dailyRows.map((row: any) => [row._id, row]));
+    const daily = Array.from({ length: 7 }, (_, index) => {
+      const day = new Date(sevenDaysStart);
+      day.setDate(sevenDaysStart.getDate() + index);
+      const key = day.toISOString().slice(0, 10);
+      const row: any = dailyMap.get(key);
+      return { date: key, orders: row?.orders ?? 0, revenue: row?.revenue ?? 0 };
+    });
     return ok(response, {
       metrics: {
         totalOrders,
@@ -459,6 +531,14 @@ router.get(
         customers,
         revenue: revenue[0]?.total ?? 0,
         rangeRevenue: range ? (rangeRevenue[0]?.total ?? 0) : null,
+        pendingRiders,
+        onlineRiders,
+        openHelpTickets,
+        pendingMenuItems,
+        todayRevenue: todayRevenue[0]?.total ?? 0,
+        avgOrderValue: deliveredCount > 0 ? Math.round((revenue[0]?.total ?? 0) / deliveredCount) : 0,
+        daily,
+        topRestaurants: topRestaurantRows.map((row: any) => ({ name: row._id, orders: row.orders, revenue: row.revenue })),
         from: parsed.success ? parsed.data.from ?? null : null,
         to: parsed.success ? parsed.data.to ?? null : null,
       },
@@ -607,8 +687,37 @@ router.get(
     const filter: Record<string, unknown> = parsed.success && parsed.data.status ? { status: parsed.data.status } : {};
     const range = parsed.success ? dateRangeFilter(parsed.data.from, parsed.data.to) : null;
     if (range) filter.createdAt = range;
-    const tickets = await HelpTicket.find(filter).sort({ createdAt: -1 }).limit(200);
-    const dtos = await Promise.all(tickets.map((t) => adminHelpTicketDto(t)));
+    const tickets = await HelpTicket.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+    // Batch lookups — the old per-ticket queries were an N+1 hotspot.
+    const customerIds = [...new Set(tickets.map((t: any) => t.customerId.toString()))];
+    const restaurantIds = [...new Set(tickets.map((t: any) => t.restaurantId.toString()))];
+    const [customers, restaurants] = await Promise.all([
+      User.find({ _id: { $in: customerIds } }).select("name").lean(),
+      Restaurant.find({ _id: { $in: restaurantIds } }).select("name").lean(),
+    ]);
+    const customerName = new Map(customers.map((c: any) => [c._id.toString(), c.name]));
+    const restaurantName = new Map(restaurants.map((r: any) => [r._id.toString(), r.name]));
+    const dtos = tickets.map((ticket: any) => ({
+      id: ticket._id.toString(),
+      customerId: ticket.customerId.toString(),
+      customerName: customerName.get(ticket.customerId.toString()) ?? "Customer",
+      restaurantId: ticket.restaurantId.toString(),
+      restaurantName: restaurantName.get(ticket.restaurantId.toString()) ?? "Restaurant",
+      orderId: ticket.orderId ? ticket.orderId.toString() : null,
+      orderNumber: ticket.orderNumber ?? "",
+      subject: ticket.subject,
+      message: ticket.message,
+      status: ticket.status,
+      replies: (ticket.replies ?? []).map((reply: any) => ({
+        id: reply._id.toString(),
+        authorRole: reply.authorRole,
+        authorId: reply.authorId.toString(),
+        message: reply.message,
+        createdAt: reply.createdAt,
+      })),
+      createdAt: ticket.createdAt,
+      updatedAt: ticket.updatedAt,
+    }));
     return ok(response, { tickets: dtos });
   }),
 );
@@ -623,6 +732,18 @@ router.post(
     ticket.replies.push({ authorRole: "ADMIN", authorId: request.user!.id as any, message: parsed.data.message });
     await ticket.save();
     void logAdminAction(request.user!.id, "Help reply sent", ticket.subject);
+    void notifyUsers([ticket.customerId.toString()], {
+      type: "HELP_REPLY",
+      title: "Support replied to your help request",
+      body: parsed.data.message.slice(0, 140),
+      url: "/help",
+    }).catch(() => undefined);
+    void notifyRestaurantOwner(ticket.restaurantId.toString(), {
+      type: "HELP_REPLY",
+      title: "Admin replied to a help ticket",
+      body: `${ticket.subject}: ${parsed.data.message.slice(0, 120)}`,
+      url: "/help",
+    });
     return ok(response, { ticket: await adminHelpTicketDto(ticket) });
   }),
 );
@@ -723,6 +844,14 @@ router.patch(
     const category = await MenuCategory.findByIdAndUpdate(request.params.categoryId, parsed.data, { returnDocument: "after", runValidators: true });
     if (!category) throw notFound("Category not found", "CATEGORY_NOT_FOUND");
     void logAdminAction(request.user!.id, "Menu category updated", `${category.name} · ${category.approvalStatus}`);
+    if (parsed.data.approvalStatus) {
+      void notifyRestaurantOwner(category.restaurantId.toString(), {
+        type: "MENU_REVIEW",
+        title: `Category ${parsed.data.approvalStatus.toLowerCase()} · ${category.name}`,
+        body: parsed.data.approvalStatus === "APPROVED" ? "Your category is now visible to customers." : "Review the category in your menu.",
+        url: "/menu",
+      });
+    }
     return ok(response, {
       category: {
         id: category._id.toString(),
@@ -768,6 +897,14 @@ router.patch(
     const item = await MenuItem.findByIdAndUpdate(request.params.itemId, parsed.data, { returnDocument: "after", runValidators: true });
     if (!item) throw notFound("Menu item not found", "MENU_ITEM_NOT_FOUND");
     void logAdminAction(request.user!.id, "Menu item updated", `${item.name} · ${item.approvalStatus}`);
+    if (parsed.data.approvalStatus) {
+      void notifyRestaurantOwner(item.restaurantId.toString(), {
+        type: "MENU_REVIEW",
+        title: `Item ${parsed.data.approvalStatus.toLowerCase()} · ${item.name}`,
+        body: parsed.data.approvalStatus === "APPROVED" ? "Your item is now live on the menu." : "Review the item in your menu.",
+        url: "/menu",
+      });
+    }
     return ok(response, {
       item: {
         id: item._id.toString(),
