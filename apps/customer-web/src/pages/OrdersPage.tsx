@@ -118,7 +118,7 @@ export function OrdersPage() {
               <Link to={`/orders/${order.id}`} className="order-stack-head">
                 <span className="order-thumb">
                   {order.restaurantCover ? (
-                    <img src={order.restaurantCover} alt="" loading="lazy" />
+                    <img src={order.restaurantCover} alt="" loading="lazy" decoding="async" />
                   ) : (
                     <span aria-hidden="true">🍽️</span>
                   )}

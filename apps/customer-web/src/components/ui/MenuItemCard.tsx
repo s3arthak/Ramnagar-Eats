@@ -41,7 +41,7 @@ export function MenuItemCard({ item, quantity, disabled = false, onAdd, onChange
           disabled={cannotOrder}
         >
           {showImage ? (
-            <img src={item.image} alt="" loading="lazy" onError={() => setImageFailed(true)} />
+            <img src={item.image} alt="" loading="lazy" decoding="async" onError={() => setImageFailed(true)} />
           ) : (
             <span className="dish-photo-fallback" aria-hidden="true">{item.isVeg ? "🥗" : "🍛"}</span>
           )}
@@ -142,7 +142,7 @@ function DishSheet({ item, onClose, onConfirm }: { item: MenuItem; onClose: () =
         </button>
         <div className="dish-sheet-photo">
           {item.image && !imageFailed ? (
-            <img src={item.image} alt={item.name} onError={() => setImageFailed(true)} />
+            <img src={item.image} alt={item.name} loading="lazy" decoding="async" onError={() => setImageFailed(true)} />
           ) : (
             <span aria-hidden="true">{item.isVeg ? "🥗" : "🍛"}</span>
           )}

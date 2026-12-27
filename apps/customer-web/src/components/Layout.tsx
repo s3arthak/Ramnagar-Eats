@@ -1,17 +1,107 @@
-import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
-import { ClipboardList, House, LogOut, MapPin, ReceiptText, Search, ShoppingBag, UserRound } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Bell, Check, ClipboardList, House, LogOut, MapPin, ReceiptText, Search, ShoppingBag, UserRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
-import { useLocation } from "../context/LocationContext";
+import { useLocation as useDeliveryLocation } from "../context/LocationContext";
+import { useToast } from "../context/ToastContext";
+import { api } from "../lib/api";
+import { getSocket } from "../lib/socket";
 import { AppLogo } from "./AppLogo";
+
+interface InboxNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  deepLinkUrl: string;
+  readAt: string | null;
+  createdAt: string;
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const { itemCount, setDrawerOpen } = useCart();
-  const { place, hasSavedAddress } = useLocation();
+  const { place, hasSavedAddress } = useDeliveryLocation();
+  const { push } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState<InboxNotification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [bellOpen, setBellOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement | null>(null);
+  const bellRef = useRef<HTMLDivElement | null>(null);
+
+  // Close menus on navigation and outside clicks.
+  useEffect(() => {
+    setMenuOpen(false);
+    setBellOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen && !bellOpen) return;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuOpen && accountRef.current && !accountRef.current.contains(target)) setMenuOpen(false);
+      if (bellOpen && bellRef.current && !bellRef.current.contains(target)) setBellOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [menuOpen, bellOpen]);
+
+  const loadInbox = useCallback(async () => {
+    if (!user) {
+      setNotifications([]);
+      setUnread(0);
+      return;
+    }
+    try {
+      const data = await api.get<{ notifications: InboxNotification[]; unreadCount: number }>("/inbox?limit=20");
+      setNotifications(data.notifications);
+      setUnread(data.unreadCount);
+    } catch {
+      /* inbox is best-effort */
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadInbox();
+  }, [loadInbox]);
+
+  useEffect(() => {
+    if (!user) return;
+    const socket = getSocket();
+    const onNotification = (notification: InboxNotification) => {
+      setNotifications((current) => [notification, ...current.filter((item) => item.id !== notification.id)].slice(0, 25));
+      setUnread((count) => count + 1);
+      push(notification.title, { body: notification.body, tone: notification.type.includes("CANCEL") ? "danger" : "info" });
+    };
+    socket.on("notification:new", onNotification);
+    return () => {
+      socket.off("notification:new", onNotification);
+    };
+  }, [user, push]);
+
+  async function openNotification(notification: InboxNotification) {
+    if (!notification.readAt) {
+      setNotifications((current) => current.map((item) => (item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item)));
+      setUnread((count) => Math.max(0, count - 1));
+      api.patch(`/inbox/${notification.id}/read`).catch(() => undefined);
+    }
+    setBellOpen(false);
+    if (notification.deepLinkUrl && notification.deepLinkUrl.startsWith("/")) navigate(notification.deepLinkUrl);
+  }
+
+  async function markAllRead() {
+    setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })));
+    setUnread(0);
+    try {
+      await api.post("/inbox/read-all");
+    } catch {
+      /* keep optimistic state */
+    }
+  }
 
   return (
     <div className="app">
@@ -31,14 +121,55 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button className="search-icon mobile-search" onClick={() => navigate("/restaurants")} aria-label="Search restaurants">
             <Search size={19} />
           </button>
-          <div className="account-wrap">
+          {user && (
+            <div className="bell-wrap" ref={bellRef}>
+              <button
+                className="bell-button"
+                onClick={() => setBellOpen((open) => !open)}
+                aria-label={`Notifications, ${unread} unread`}
+                aria-expanded={bellOpen}
+              >
+                <Bell size={18} />
+                {unread > 0 && <span className="bell-count">{unread > 99 ? "99+" : unread}</span>}
+              </button>
+              {bellOpen && (
+                <div className="bell-panel" role="menu">
+                  <div className="bell-panel-head">
+                    <strong>Notifications</strong>
+                    {unread > 0 && (
+                      <button onClick={() => void markAllRead()}>
+                        <Check size={13} /> Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="bell-list">
+                    {notifications.length === 0 && <p className="bell-empty">No notifications yet.</p>}
+                    {notifications.map((notification) => (
+                      <button
+                        key={notification.id}
+                        className={`bell-item${notification.readAt ? "" : " unread"}`}
+                        onClick={() => void openNotification(notification)}
+                      >
+                        <span className="bell-dot" />
+                        <span className="bell-item-copy">
+                          <strong>{notification.title}</strong>
+                          <small>{notification.body}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="account-wrap" ref={accountRef}>
             {user ? (
               <>
                 <button className="account account--user" onClick={() => setMenuOpen((open) => !open)} aria-haspopup="menu" aria-expanded={menuOpen}>
                   <UserRound size={15} /> {user.name.split(" ")[0]}
                 </button>
                 {menuOpen && (
-                  <div className="account-menu" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+                  <div className="account-menu" role="menu">
                     <p className="account-menu-name">{user.name}</p>
                     <p className="account-menu-email">{user.phone ?? user.email}</p>
                     <Link to="/profile" role="menuitem">My profile</Link>

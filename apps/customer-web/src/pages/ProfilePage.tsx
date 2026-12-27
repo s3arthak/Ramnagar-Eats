@@ -37,7 +37,7 @@ export function ProfilePage() {
       <h1 className="page-title">My profile</h1>
       <section className="profile-card">
         {user.avatar ? (
-          <img className="profile-avatar profile-avatar--img" src={user.avatar} alt={user.name} />
+          <img className="profile-avatar profile-avatar--img" src={user.avatar} alt={user.name} loading="lazy" decoding="async" />
         ) : (
           <div className="profile-avatar">{user.name.slice(0, 2).toUpperCase()}</div>
         )}

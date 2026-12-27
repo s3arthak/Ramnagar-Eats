@@ -142,7 +142,7 @@ export function HomePage() {
                 to={`/restaurants?cuisines=${encodeURIComponent(category.name)}`}
                 style={{ animationDelay: `${Math.min(index * 0.05, 0.5)}s` }}
               >
-                <img src={category.image || `https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop`} alt={category.name} loading="lazy" />
+                <img src={category.image || `https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=70&auto=format&fit=crop`} alt={category.name} loading="lazy" decoding="async" width={120} height={120} />
                 <span>{category.name}</span>
               </Link>
             ))}
@@ -220,7 +220,7 @@ function BannerCarousel({ banners }: { banners: PromoBanner[] }) {
                 {banner.ctaLabel}
               </Link>
             </div>
-            {banner.image && <img className="banner-img" src={banner.image} alt="" loading="lazy" />}
+            {banner.image && <img className="banner-img" src={banner.image} alt="" loading="lazy" decoding="async" />}
           </div>
         ))}
       </div>

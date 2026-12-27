@@ -6,8 +6,16 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? (import.meta.env.PROD ? "h
 let socket: Socket | null = null;
 
 export function connectSocket(): Socket {
-  if (socket?.connected) return socket;
-  socket = io(SOCKET_URL, { auth: { token: getToken() }, transports: ["websocket"] });
+  if (socket) {
+    if (!socket.connected) socket.connect();
+    return socket;
+  }
+  socket = io(SOCKET_URL, {
+    auth: (callback) => callback({ token: getToken() }),
+    transports: ["websocket", "polling"],
+    reconnection: true,
+    reconnectionDelayMax: 8000,
+  });
   return socket;
 }
 

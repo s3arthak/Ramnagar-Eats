@@ -2,22 +2,42 @@ name: Keep Render Alive
 
 on:
   schedule:
-    # Every 14 minutes — Render free tier sleeps after 15 min of inactivity.
-    # This keeps the service awake 24/7.
-    - cron: "*/14 * * * *"
+    # Every 5 minutes — Render free tier sleeps after 15 min of inactivity.
+    # GitHub's shortest reliable schedule keeps the API warm 24/7.
+    - cron: "*/5 * * * *"
   workflow_dispatch: # Allow manual trigger
+
+concurrency:
+  group: keep-render-alive
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Ping API health endpoint
         run: |
-          echo "Pinging https://ramnagar-eats-api.onrender.com/api/v1/health ..."
-          response=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://ramnagar-eats-api.onrender.com/api/v1/health)
-          echo "Status: $response"
-          if [ "$response" -ne 200 ]; then
-            echo "⚠️ Health check returned $response"
+          URL="https://ramnagar-eats-api.onrender.com/api/v1/health"
+          echo "Pinging ${URL} ..."
+          ok=0
+          for attempt in 1 2 3; do
+            response=$(curl -s -o /tmp/health.json -w "%{http_code}" --max-time 60 "${URL}" || true)
+            echo "Attempt ${attempt}: HTTP ${response}"
+            if [ "${response}" = "200" ]; then
+              ok=1
+              break
+            fi
+            sleep 15
+          done
+          cat /tmp/health.json 2>/dev/null || true
+          if [ "${ok}" -ne 1 ]; then
+            echo "⚠️ API did not return 200 after 3 attempts"
             exit 1
           fi
           echo "✅ API is alive"
+
+      - name: Second ping (covers cold-start wake-up)
+        run: |
+          sleep 20
+          curl -sf --max-time 60 https://ramnagar-eats-api.onrender.com/api/v1/health -o /dev/null && echo "✅ API stayed awake"

@@ -43,7 +43,7 @@ export function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {    
     <article className={`restaurant-card ${status.tone === "closed" ? "restaurant-card--closed" : ""}`}>
       <Link to={`/restaurant/${restaurant.id}`} className="restaurant-link">
         <div className="food-image">
-          {restaurant.coverImage && !imageFailed ? <img src={restaurant.coverImage} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <b className="food-emoji">{emoji}</b>}
+          {restaurant.coverImage && !imageFailed ? <img src={restaurant.coverImage} alt="" loading="lazy" decoding="async" onError={() => setImageFailed(true)} /> : <b className="food-emoji">{emoji}</b>}
           <span className={`open ${status.tone}`}>{status.text}</span>
           {restaurant.offers[0] && <span className="offer-tag">🏷 {restaurant.offers[0].title}</span>}
         </div>

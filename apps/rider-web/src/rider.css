@@ -849,3 +849,9 @@ select.input {
 .food-image .cover-emoji {
   filter: drop-shadow(0 4px 8px rgba(0,0,0,.3));
 }
+
+/* Rider live alert banner */
+.rider-alert{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:70;width:min(420px,calc(100vw - 24px));display:grid;gap:2px;text-align:left;border:1px solid #2f6b2a;background:#eef9e9;color:#1c4d18;border-radius:14px;padding:12px 16px;font:inherit;cursor:pointer;box-shadow:0 14px 40px rgba(0,0,0,.2);animation:riderAlertIn .25s ease}
+.rider-alert strong{font-size:13px}
+.rider-alert span{font-size:12px;opacity:.85}
+@keyframes riderAlertIn{from{opacity:0;transform:translate(-50%,-8px)}}

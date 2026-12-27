@@ -125,7 +125,7 @@ export function RestaurantPage() {
       </Link>
       <section className="restaurant-hero">
         <div className="restaurant-cover">
-          {restaurant.coverImage ? <img src={restaurant.coverImage} alt="" onError={(event) => (event.currentTarget.style.display = "none")} /> : <span className="cover-emoji">{emoji}</span>}
+          {restaurant.coverImage ? <img src={restaurant.coverImage} alt="" loading="lazy" decoding="async" onError={(event) => (event.currentTarget.style.display = "none")} /> : <span className="cover-emoji">{emoji}</span>}
           {restaurant.isPureVeg && <span className="pure-veg-tag">PURE VEG</span>}
           {closed && <span className="closed-cover">Temporarily closed</span>}
         </div>
