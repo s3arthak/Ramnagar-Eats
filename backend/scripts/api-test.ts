@@ -687,19 +687,38 @@ async function main() {
       method: "POST",
       body: JSON.stringify({ categoryId, name: "Veg Thali", price: 180, isVeg: true, isRecommended: true, prepTime: 18 }),
     }, ownerToken);
-    check("owner creates veg item with prep time + recommended", created.status === 201 && created.body.item.isVeg === true && created.body.item.isRecommended === true && created.body.item.prepTime === 18);
+    check("owner creates veg item with prep time + recommended (pending approval)", created.status === 201 && created.body.item.isVeg === true && created.body.item.isRecommended === true && created.body.item.prepTime === 18 && created.body.item.approvalStatus === "PENDING");
+
+    const adminLogin = await loginUser("ramnagareats@gmail.com", "ADMIN");
+    const adminToken = adminLogin.body.token;
+    const me = await request(base, "/api/v1/restaurants/me", {}, ownerToken);
+
+    // New menu changes stay hidden from customers until admin approval.
+    const pendingMenu = await request(base, `/api/v1/restaurants/${me.body.restaurant.id}/menu`);
+    const pendingItem = pendingMenu.body.categories.flatMap((c: any) => c.items).find((i: any) => i.id === created.body.item.id);
+    check("pending menu item is hidden from public menu", !pendingItem);
+
+    const approved = await request(base, `/api/v1/admin/menu/items/${created.body.item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ approvalStatus: "APPROVED" }),
+    }, adminToken);
+    check("admin approves menu item", approved.status === 200 && approved.body.item.approvalStatus === "APPROVED");
 
     const updated = await request(base, `/api/v1/restaurants/me/menu-items/${created.body.item.id}`, {
       method: "PATCH",
       body: JSON.stringify({ isVeg: false, prepTime: 25 }),
     }, ownerToken);
-    check("owner can edit food type + prep time", updated.status === 200 && updated.body.item.isVeg === false && updated.body.item.prepTime === 25);
+    check("owner can edit food type + prep time (goes back to pending)", updated.status === 200 && updated.body.item.isVeg === false && updated.body.item.prepTime === 25 && updated.body.item.approvalStatus === "PENDING");
+
+    await request(base, `/api/v1/admin/menu/items/${created.body.item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ approvalStatus: "APPROVED" }),
+    }, adminToken);
 
     const menu = await request(base, "/api/v1/restaurants/me/menu-items", {}, ownerToken);
     check("owner menu lists the new item", menu.body.items.some((i: any) => i.id === created.body.item.id));
 
-    // The public menu exposes the same fields.
-    const me = await request(base, "/api/v1/restaurants/me", {}, ownerToken);
+    // The public menu exposes the same fields after admin approval.
     const publicMenu = await request(base, `/api/v1/restaurants/${me.body.restaurant.id}/menu`);
     const publicItem = publicMenu.body.categories.flatMap((c: any) => c.items).find((i: any) => i.id === created.body.item.id);
     check("public menu exposes food type + prep time + recommended", publicItem && publicItem.isVeg === false && publicItem.prepTime === 25 && publicItem.isRecommended === true);
@@ -1199,6 +1218,13 @@ async function main() {
     }, customer.body.token);
     const list = await request(base, "/api/v1/restaurants?lat=32.80674&lng=75.314854&limit=50");
     const restaurant = list.body.restaurants.find((r: any) => r.name === "Royal Biryani House");
+    // Admin enables this rider for the restaurant so auto-assignment can pick them.
+    const adminForRider = await loginUser("ramnagareats@gmail.com", "ADMIN");
+    const enableRider = await request(base, `/api/v1/admin/restaurants/${restaurant.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ riderIds: [riderRegister.body.user.id] }),
+    }, adminForRider.body.token);
+    check("admin enables rider for restaurant", enableRider.status === 200 && enableRider.body.restaurant.riderIds.includes(riderRegister.body.user.id), JSON.stringify(enableRider.body));
     const menu = await request(base, `/api/v1/restaurants/${restaurant.id}/menu`);
     const item = menu.body.categories.flatMap((c: any) => c.items).find((i: any) => i.isAvailable);
     const order = await request(base, "/api/v1/orders", {

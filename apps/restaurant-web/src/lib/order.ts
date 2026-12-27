@@ -1,5 +1,19 @@
 import type { OrderStatus } from "./types";
 
+export const ORDER_STATUSES: OrderStatus[] = [
+  "PLACED",
+  "CONFIRMED",
+  "PREPARING",
+  "READY",
+  "RIDER_ASSIGNED",
+  "RIDER_ACCEPTED",
+  "PICKED_UP",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "CANCELLED",
+  "DELIVERY_FAILED",
+];
+
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   PLACED: "New",
   CONFIRMED: "Accepted",
@@ -11,15 +25,31 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
   OUT_FOR_DELIVERY: "Out for delivery",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
+  DELIVERY_FAILED: "Delivery failed",
 };
 
 export function statusTone(status: OrderStatus): string {
-  if (status === "CANCELLED") return "cancelled";
+  if (status === "CANCELLED" || status === "DELIVERY_FAILED") return "cancelled";
   if (status === "DELIVERED") return "delivered";
   if (status === "PLACED") return "new";
   if (status === "RIDER_ASSIGNED" || status === "RIDER_ACCEPTED") return "preparing";
   return "preparing";
 }
+
+/** Statuses a restaurant can move an order to from its current status. */
+export const RESTAURANT_NEXT: Record<OrderStatus, OrderStatus[]> = {
+  PLACED: ["CONFIRMED", "CANCELLED"],
+  CONFIRMED: ["PREPARING", "CANCELLED"],
+  PREPARING: ["READY", "CANCELLED"],
+  READY: ["RIDER_ASSIGNED"],
+  RIDER_ASSIGNED: ["RIDER_ACCEPTED"],
+  RIDER_ACCEPTED: ["PICKED_UP"],
+  PICKED_UP: ["OUT_FOR_DELIVERY"],
+  OUT_FOR_DELIVERY: ["DELIVERED", "DELIVERY_FAILED"],
+  DELIVERED: [],
+  CANCELLED: [],
+  DELIVERY_FAILED: [],
+};
 
 /** The next action a restaurant can take, if any. */
 export function nextAction(status: OrderStatus): { label: string; next: OrderStatus; tone?: "primary" | "danger" } | null {
@@ -31,15 +61,15 @@ export function nextAction(status: OrderStatus): { label: string; next: OrderSta
     case "PREPARING":
       return { label: "Mark ready", next: "READY" };
     case "READY":
-      return null; // waiting for rider auto-assignment
+      return null; // assign a rider or wait for auto-assignment
     case "RIDER_ASSIGNED":
-      return null; // waiting for rider to accept
+      return { label: "Mark rider accepted", next: "RIDER_ACCEPTED" };
     case "RIDER_ACCEPTED":
-      return null; // rider is heading to restaurant
+      return { label: "Mark picked up", next: "PICKED_UP" };
     case "PICKED_UP":
-      return null; // rider handles pickup + delivery
+      return { label: "Mark out for delivery", next: "OUT_FOR_DELIVERY" };
     case "OUT_FOR_DELIVERY":
-      return null; // rider handles delivery
+      return { label: "Mark delivered", next: "DELIVERED" };
     default:
       return null;
   }

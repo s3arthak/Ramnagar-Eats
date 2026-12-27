@@ -222,12 +222,12 @@ export function CheckoutPage() {
                   <small>Pay when your food arrives</small>
                 </span>
               </label>
-              <label className={`payment-option ${paymentMethod === "MOCK" ? "active" : ""}`}>
-                <input type="radio" name="payment" checked={paymentMethod === "MOCK"} onChange={() => setPaymentMethod("MOCK")} />
+              <label className="payment-option payment-option--disabled" aria-disabled="true">
+                <input type="radio" name="payment" disabled checked={false} onChange={() => setPaymentMethod("MOCK")} />
                 <CreditCard size={20} />
                 <span>
                   <b>Card / UPI</b>
-                  <small>Pay securely online</small>
+                  <small>Currently not available</small>
                 </span>
               </label>
             </div>

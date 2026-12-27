@@ -7,8 +7,10 @@ import { AdminLog } from "../../models/AdminLog.js";
 import { Banner } from "../../models/Banner.js";
 import { Coupon } from "../../models/Coupon.js";
 import { HelpTicket } from "../../models/HelpTicket.js";
+import { MenuCategory, MenuItem } from "../../models/Menu.js";
 import { NotificationAudit } from "../../models/NotificationAudit.js";
 import { Order, ORDER_STATUSES } from "../../models/Order.js";
+
 import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
 import { getServiceArea, updateServiceArea } from "../../services/service-area.js";
@@ -16,6 +18,7 @@ import { runReorderNotifications } from "../../services/reorder.js";
 import { isPushEnabled, recordAdminNotificationAudit, sendPushToCustomers, sendPushToUser } from "../../services/push.js";
 import { NOTIFICATION_TYPES, normalizeNotificationUrl } from "../../utils/notification.js";
 import { orderDto } from "../../utils/order-dto.js";
+import { emitOrder, getIo } from "../../sockets/index.js";
 import { ApiError, asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
@@ -154,6 +157,7 @@ router.get(
         isActive: restaurant.isActive,
         rating: restaurant.rating,
         owner: restaurant.ownerId ? { name: (restaurant.ownerId as any).name, phone: (restaurant.ownerId as any).phone } : null,
+        riderIds: (restaurant.riderIds ?? []).map((id: any) => id.toString()),
         createdAt: restaurant.createdAt,
       })),
     });
@@ -163,12 +167,36 @@ router.get(
 router.patch(
   "/restaurants/:restaurantId",
   asyncHandler(async (request: AuthRequest, response) => {
-    const parsed = z.object({ isActive: z.boolean().optional(), isOpen: z.boolean().optional() }).safeParse(request.body);
+    const parsed = z
+      .object({
+        isActive: z.boolean().optional(),
+        isOpen: z.boolean().optional(),
+        riderIds: z.array(z.string()).optional(),
+      })
+      .safeParse(request.body);
     if (!parsed.success) throw badRequest("Invalid update", "VALIDATION_ERROR");
-    const restaurant = await Restaurant.findByIdAndUpdate(request.params.restaurantId, parsed.data, { returnDocument: "after" });
+    const update: Record<string, unknown> = { ...parsed.data };
+    if (parsed.data.riderIds) {
+      const riderIds = [...new Set(parsed.data.riderIds)];
+      const riders = await User.find({ _id: { $in: riderIds }, role: "RIDER" }).select("_id");
+      if (riders.length !== riderIds.length) throw badRequest("Some selected riders were not found", "RIDER_NOT_FOUND");
+      update.riderIds = riderIds;
+    }
+    const restaurant = await Restaurant.findByIdAndUpdate(request.params.restaurantId, update, { returnDocument: "after" });
     if (!restaurant) throw notFound("Restaurant not found", "RESTAURANT_NOT_FOUND");
-    void logAdminAction(request.user!.id, "Restaurant updated", `${restaurant.name} · ${restaurant.isActive ? "active" : "disabled"}`);
-    return ok(response, { restaurant: { id: restaurant._id.toString(), name: restaurant.name, isActive: restaurant.isActive, isOpen: restaurant.isOpen } });
+    const detail = parsed.data.riderIds
+      ? `${restaurant.name} · ${restaurant.riderIds.length} rider(s) enabled`
+      : `${restaurant.name} · ${restaurant.isActive ? "active" : "disabled"}`;
+    void logAdminAction(request.user!.id, "Restaurant updated", detail);
+    return ok(response, {
+      restaurant: {
+        id: restaurant._id.toString(),
+        name: restaurant.name,
+        isActive: restaurant.isActive,
+        isOpen: restaurant.isOpen,
+        riderIds: restaurant.riderIds.map((id: any) => id.toString()),
+      },
+    });
   }),
 );
 
@@ -191,9 +219,59 @@ router.get(
     if (range) filter.createdAt = range;
     const orders = await Order.find(filter).sort({ createdAt: -1 }).limit(200);
     const customerIds = [...new Set(orders.map((order) => order.customerId.toString()))];
-    const customers = await User.find({ _id: { $in: customerIds } }).select("name phone");
+    const riderIds = [...new Set(orders.filter((order) => order.riderId).map((order) => order.riderId!.toString()))];
+    const [customers, riders] = await Promise.all([
+      User.find({ _id: { $in: customerIds } }).select("name phone"),
+      riderIds.length > 0 ? User.find({ _id: { $in: riderIds } }).select("name phone") : [],
+    ]);
     const nameBy = new Map(customers.map((customer) => [customer._id.toString(), customer.name]));
-    return ok(response, { orders: orders.map((order) => ({ ...orderDto(order), customerName: nameBy.get(order.customerId.toString()) ?? "Customer" })) });
+    const riderByName = new Map(riders.map((rider) => [rider._id.toString(), rider.name]));
+    return ok(response, {
+      orders: orders.map((order) => ({
+        ...orderDto(order),
+        customerName: nameBy.get(order.customerId.toString()) ?? "Customer",
+        riderName: order.riderId ? riderByName.get(order.riderId.toString()) ?? "Rider" : undefined,
+      })),
+    });
+  }),
+);
+
+router.patch(
+  "/orders/:orderId/status",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ status: z.enum(ORDER_STATUSES) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest("Invalid status", "VALIDATION_ERROR");
+    const order = await Order.findById(request.params.orderId);
+    if (!order) throw notFound("Order not found", "ORDER_NOT_FOUND");
+    const previousStatus = order.status;
+    const nextStatus = parsed.data.status as typeof order.status;
+    order.status = nextStatus;
+    order.statusHistory.push({ status: nextStatus, at: new Date() });
+    if (nextStatus === "DELIVERED" && !order.deliveredAt) order.deliveredAt = new Date();
+    if (nextStatus === "DELIVERED" || nextStatus === "CANCELLED" || nextStatus === "DELIVERY_FAILED") order.deliveredAt = order.deliveredAt ?? null;
+    await order.save();
+    // Keep the assigned rider free when the admin closes or cancels the order.
+    if (order.riderId && ["DELIVERED", "CANCELLED", "DELIVERY_FAILED"].includes(nextStatus)) {
+      await User.updateOne(
+        { _id: order.riderId, currentOrderId: order._id },
+        { $unset: { currentOrderId: 1 }, $set: { riderStatus: "ONLINE" } },
+      );
+    }
+    void logAdminAction(request.user!.id, "Order status updated", `${order.orderNumber} · ${previousStatus} → ${nextStatus}`);
+    // Notify the customer about the status change.
+    void sendPushToUser(order.customerId.toString(), {
+      type: "ORDER_UPDATE",
+      title: nextStatus === "DELIVERED" ? "Order delivered! 🎉" : `Order ${order.orderNumber}`,
+      body: `Your order is now: ${nextStatus.toLowerCase().replace(/_/g, " ")}`,
+      url: `/orders/${order.id}`,
+      tag: `order-${order.id}`,
+    }).catch(() => undefined);
+    try {
+      emitOrder(getIo(), order, "order:updated");
+    } catch {
+      /* sockets not initialized */
+    }
+    return ok(response, { order: orderDto(order) });
   }),
 );
 
@@ -300,6 +378,17 @@ router.get(
     ]);
     const statsByRider = new Map(stats.map((s) => [s._id.toString(), { totalDeliveries: s.totalDeliveries, totalEarnings: s.totalEarnings }]));
 
+    const restaurants = await Restaurant.find({ riderIds: { $in: riderIds } }).select("name riderIds");
+    const restaurantsByRider = new Map<string, string[]>();
+    for (const restaurant of restaurants) {
+      for (const riderId of restaurant.riderIds) {
+        const key = riderId.toString();
+        const list = restaurantsByRider.get(key) ?? [];
+        list.push(restaurant.name);
+        restaurantsByRider.set(key, list);
+      }
+    }
+
     return ok(response, {
       riders: riders.map((r) => {
         const riderStats = statsByRider.get(r._id.toString());
@@ -317,6 +406,7 @@ router.get(
           todayEarnings: r.todayEarnings ?? 0,
           totalDeliveries: riderStats?.totalDeliveries ?? 0,
           totalEarnings: riderStats?.totalEarnings ?? 0,
+          restaurantNames: restaurantsByRider.get(r._id.toString()) ?? [],
           createdAt: r.createdAt,
         };
       }),
@@ -570,6 +660,157 @@ router.get(
         createdAt: log.createdAt,
       })),
     });
+  }),
+);
+
+/* ===== Menu approval and full admin control ===== */
+
+router.get(
+  "/menu",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ status: z.enum(["ALL", "PENDING", "APPROVED", "REJECTED"]).optional() }).safeParse(request.query);
+    if (!parsed.success) throw badRequest("Invalid status filter", "VALIDATION_ERROR");
+    const status = parsed.data.status ?? "ALL";
+    const statusFilter = status === "ALL" ? {} : { approvalStatus: status };
+    const [categories, items, restaurants] = await Promise.all([
+      MenuCategory.find(statusFilter).sort({ createdAt: -1 }).limit(500).lean(),
+      MenuItem.find(statusFilter).sort({ createdAt: -1 }).limit(500).lean(),
+      Restaurant.find().select("name").lean(),
+    ]);
+    const restaurantName = new Map(restaurants.map((restaurant) => [restaurant._id.toString(), restaurant.name]));
+    return ok(response, {
+      categories: categories.map((category) => ({
+        id: category._id.toString(),
+        restaurantId: category.restaurantId.toString(),
+        restaurantName: restaurantName.get(category.restaurantId.toString()) ?? "Restaurant",
+        name: category.name,
+        sortOrder: category.sortOrder,
+        approvalStatus: category.approvalStatus ?? "APPROVED",
+        createdAt: (category as any).createdAt,
+      })),
+      items: items.map((item) => ({
+        id: item._id.toString(),
+        restaurantId: item.restaurantId.toString(),
+        restaurantName: restaurantName.get(item.restaurantId.toString()) ?? "Restaurant",
+        categoryId: item.categoryId.toString(),
+        name: item.name,
+        description: item.description ?? "",
+        price: item.price,
+        image: item.image,
+        isVeg: item.isVeg,
+        isAvailable: item.isAvailable,
+        isPopular: item.isPopular,
+        isRecommended: item.isRecommended ?? false,
+        prepTime: item.prepTime ?? 15,
+        approvalStatus: item.approvalStatus ?? "APPROVED",
+        createdAt: (item as any).createdAt,
+      })),
+    });
+  }),
+);
+
+router.patch(
+  "/menu/categories/:categoryId",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1).max(80).optional(),
+        sortOrder: z.coerce.number().min(0).max(999).optional(),
+        approvalStatus: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const category = await MenuCategory.findByIdAndUpdate(request.params.categoryId, parsed.data, { returnDocument: "after", runValidators: true });
+    if (!category) throw notFound("Category not found", "CATEGORY_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Menu category updated", `${category.name} · ${category.approvalStatus}`);
+    return ok(response, {
+      category: {
+        id: category._id.toString(),
+        restaurantId: category.restaurantId.toString(),
+        name: category.name,
+        sortOrder: category.sortOrder,
+        approvalStatus: category.approvalStatus ?? "APPROVED",
+      },
+    });
+  }),
+);
+
+router.delete(
+  "/menu/categories/:categoryId",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const category = await MenuCategory.findByIdAndDelete(request.params.categoryId);
+    if (!category) throw notFound("Category not found", "CATEGORY_NOT_FOUND");
+    await MenuItem.deleteMany({ categoryId: category._id });
+    void logAdminAction(request.user!.id, "Menu category deleted", category.name);
+    return response.status(204).send();
+  }),
+);
+
+router.patch(
+  "/menu/items/:itemId",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1).max(120).optional(),
+        description: z.string().trim().max(700).optional(),
+        price: z.coerce.number().min(0).optional(),
+        image: z.string().trim().max(2000).optional(),
+        categoryId: z.string().optional(),
+        isVeg: z.boolean().optional(),
+        isAvailable: z.boolean().optional(),
+        isPopular: z.boolean().optional(),
+        isRecommended: z.boolean().optional(),
+        prepTime: z.coerce.number().min(1).max(120).optional(),
+        approvalStatus: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
+    const item = await MenuItem.findByIdAndUpdate(request.params.itemId, parsed.data, { returnDocument: "after", runValidators: true });
+    if (!item) throw notFound("Menu item not found", "MENU_ITEM_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Menu item updated", `${item.name} · ${item.approvalStatus}`);
+    return ok(response, {
+      item: {
+        id: item._id.toString(),
+        restaurantId: item.restaurantId.toString(),
+        categoryId: item.categoryId.toString(),
+        name: item.name,
+        description: item.description ?? "",
+        price: item.price,
+        image: item.image,
+        isVeg: item.isVeg,
+        isAvailable: item.isAvailable,
+        isPopular: item.isPopular,
+        isRecommended: item.isRecommended ?? false,
+        prepTime: item.prepTime ?? 15,
+        approvalStatus: item.approvalStatus ?? "APPROVED",
+      },
+    });
+  }),
+);
+
+router.delete(
+  "/menu/items/:itemId",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const item = await MenuItem.findByIdAndDelete(request.params.itemId);
+    if (!item) throw notFound("Menu item not found", "MENU_ITEM_NOT_FOUND");
+    void logAdminAction(request.user!.id, "Menu item deleted", item.name);
+    return response.status(204).send();
+  }),
+);
+
+router.delete(
+  "/orders/:orderId",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const order = await Order.findByIdAndDelete(request.params.orderId);
+    if (!order) throw notFound("Order not found", "ORDER_NOT_FOUND");
+    if (order.riderId) {
+      await User.updateOne(
+        { _id: order.riderId, currentOrderId: order._id },
+        { $unset: { currentOrderId: 1 }, $set: { riderStatus: "ONLINE" } },
+      );
+    }
+    void logAdminAction(request.user!.id, "Order deleted", order.orderNumber);
+    return response.status(204).send();
   }),
 );
 

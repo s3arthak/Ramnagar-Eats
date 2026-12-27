@@ -87,7 +87,11 @@ router.post(
     }
 
     // Fetch the items from the DB — client prices are never trusted.
-    const menuItems = await MenuItem.find({ _id: { $in: items.map((line) => line.itemId) }, restaurantId });
+    const menuItems = await MenuItem.find({
+      _id: { $in: items.map((line) => line.itemId) },
+      restaurantId,
+      approvalStatus: { $nin: ["PENDING", "REJECTED"] } as any,
+    });
     const found = new Set(menuItems.map((item) => item.id.toString()));
     for (const line of items) {
       if (!found.has(line.itemId)) throw badRequest("Some items are not available at this restaurant", "INVALID_ITEMS");

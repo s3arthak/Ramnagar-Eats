@@ -120,6 +120,7 @@ export function MenuPage() {
         </button>
       </header>
       {notice && <p className="notice">{notice}</p>}
+      <p className="notice">Menu changes need admin approval before customers can see them.</p>
 
       <div className="menu-layout">
         <div className="form-card">
@@ -144,7 +145,12 @@ export function MenuPage() {
                   }}
                 />
               ) : (
-                <span>{category.name}</span>
+                <span>
+                  {category.name}
+                  {category.approvalStatus && category.approvalStatus !== "APPROVED" && (
+                    <em className="sold"> {category.approvalStatus === "PENDING" ? "pending approval" : "rejected"}</em>
+                  )}
+                </span>
               )}
               <span className="row-actions">
                 <button className="icon-btn" onClick={() => setRenaming({ id: category.id, name: category.name })} aria-label={`Rename ${category.name}`}>
@@ -170,6 +176,9 @@ export function MenuPage() {
                   {item.isPopular && <em>★</em>}
                   {item.isRecommended && <em className="rec">chef's pick</em>}
                   {!item.isAvailable && <em className="sold">unavailable</em>}
+                  {item.approvalStatus && item.approvalStatus !== "APPROVED" && (
+                    <em className="sold"> {item.approvalStatus === "PENDING" ? "pending approval" : "rejected"}</em>
+                  )}
                 </span>
                 <span className="item-category">{categories.find((category) => category.id === item.categoryId)?.name ?? "—"}</span>
                 <b>{inr(item.price)}</b>

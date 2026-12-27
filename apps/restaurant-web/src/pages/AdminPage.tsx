@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { inr, timeAgo } from "../lib/format";
-import { STATUS_LABELS, statusTone } from "../lib/order";
+import { ORDER_STATUSES, STATUS_LABELS, statusTone } from "../lib/order";
 import { useToast } from "../context/ToastContext";
 
 interface Metrics {
@@ -22,6 +22,7 @@ interface AdminRestaurant {
   isActive: boolean;
   rating: number;
   owner: { name: string; phone: string } | null;
+  riderIds: string[];
   createdAt: string;
 }
 interface AdminUser {
@@ -38,6 +39,7 @@ interface AdminOrder {
   orderNumber: string;
   customerName: string;
   restaurantName: string;
+  riderName?: string;
   total: number;
   status: string;
   createdAt: string;
@@ -76,6 +78,7 @@ interface AdminRider {
   todayEarnings: number;
   totalDeliveries: number;
   totalEarnings: number;
+  restaurantNames?: string[];
   createdAt: string;
 }
 interface AdminBanner {
@@ -110,10 +113,34 @@ interface AdminLogRow {
   detail: string;
   createdAt: string;
 }
+interface AdminMenuCategory {
+  id: string;
+  restaurantId: string;
+  restaurantName: string;
+  name: string;
+  sortOrder: number;
+  approvalStatus: string;
+}
+interface AdminMenuItem {
+  id: string;
+  restaurantId: string;
+  restaurantName: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  price: number;
+  image?: string;
+  isVeg: boolean;
+  isAvailable: boolean;
+  isPopular: boolean;
+  isRecommended: boolean;
+  prepTime: number;
+  approvalStatus: string;
+}
 
 const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pincode: "", radiusKm: 15 };
 
-type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "service" | "coupons" | "banners" | "help" | "activity";
+type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "menu" | "service" | "coupons" | "banners" | "help" | "activity";
 
 interface CouponForm {
   code: string;
@@ -163,6 +190,14 @@ export function AdminPage() {
   const [savingCoupon, setSavingCoupon] = useState(false);
   const [helpTickets, setHelpTickets] = useState<AdminHelpTicket[]>([]);
   const [helpReplyText, setHelpReplyText] = useState<Record<string, string>>({});
+  const [riderPanelFor, setRiderPanelFor] = useState<string | null>(null);
+  const [riderDraft, setRiderDraft] = useState<string[]>([]);
+  const [savingRiders, setSavingRiders] = useState(false);
+  const [menuCategories, setMenuCategories] = useState<AdminMenuCategory[]>([]);
+  const [menuItems, setMenuItems] = useState<AdminMenuItem[]>([]);
+  const [menuStatusFilter, setMenuStatusFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("PENDING");
+  const [editingMenuItem, setEditingMenuItem] = useState<(AdminMenuItem & { priceText: string; prepTimeText: string }) | null>(null);
+  const [savingMenuItem, setSavingMenuItem] = useState(false);
 
   const dateQuery = useCallback(() => {
     const params = new URLSearchParams();
@@ -220,6 +255,16 @@ export function AdminPage() {
     }
   }, [bannerStatusFilter, bannerSearch, dateQuery]);
 
+  const loadMenu = useCallback(async () => {
+    try {
+      const data = await api.get<{ categories: AdminMenuCategory[]; items: AdminMenuItem[] }>(`/admin/menu?status=${menuStatusFilter}`);
+      setMenuCategories(data.categories);
+      setMenuItems(data.items);
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not load menu");
+    }
+  }, [menuStatusFilter]);
+
   const loadLogs = useCallback(async () => {
     try {
       const data = await api.get<{ logs: AdminLogRow[] }>(`/admin/logs${dateQuery()}`);
@@ -237,7 +282,8 @@ export function AdminPage() {
     if (tab === "banners") void loadBanners();
     if (tab === "help") void loadHelp();
     if (tab === "activity") void loadLogs();
-  }, [tab, loadBanners, loadHelp, loadLogs]);
+    if (tab === "menu") void loadMenu();
+  }, [tab, loadBanners, loadHelp, loadLogs, loadMenu]);
 
   async function replyHelpTicket(ticketId: string) {
     const text = (helpReplyText[ticketId] ?? "").trim();
@@ -352,6 +398,122 @@ export function AdminPage() {
     }
   }
 
+  function openRiderPanel(restaurant: AdminRestaurant) {
+    if (riderPanelFor === restaurant.id) {
+      setRiderPanelFor(null);
+      return;
+    }
+    setRiderPanelFor(restaurant.id);
+    setRiderDraft(restaurant.riderIds ?? []);
+  }
+
+  function toggleRiderDraft(riderId: string) {
+    setRiderDraft((prev) => (prev.includes(riderId) ? prev.filter((id) => id !== riderId) : [...prev, riderId]));
+  }
+
+  async function saveRestaurantRiders(restaurant: AdminRestaurant) {
+    setSavingRiders(true);
+    try {
+      await api.patch(`/admin/restaurants/${restaurant.id}`, { riderIds: riderDraft });
+      push(
+        riderDraft.length > 0 ? `${riderDraft.length} rider(s) enabled for ${restaurant.name}` : `No riders enabled for ${restaurant.name}`,
+        { tone: "success" },
+      );
+      setRiderPanelFor(null);
+      await load();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not update riders");
+    } finally {
+      setSavingRiders(false);
+    }
+  }
+
+  async function updateMenuCategory(categoryId: string, body: Record<string, unknown>) {
+    try {
+      await api.patch(`/admin/menu/categories/${categoryId}`, body);
+      await loadMenu();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not update category");
+    }
+  }
+
+  async function deleteMenuCategory(category: AdminMenuCategory) {
+    if (!window.confirm(`Delete category "${category.name}" and all its items?`)) return;
+    try {
+      await api.delete(`/admin/menu/categories/${category.id}`);
+      push("Category deleted", { tone: "success" });
+      await loadMenu();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not delete category");
+    }
+  }
+
+  async function updateMenuItem(itemId: string, body: Record<string, unknown>) {
+    try {
+      await api.patch(`/admin/menu/items/${itemId}`, body);
+      await loadMenu();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not update item");
+    }
+  }
+
+  async function deleteMenuItem(item: AdminMenuItem) {
+    if (!window.confirm(`Delete menu item "${item.name}"?`)) return;
+    try {
+      await api.delete(`/admin/menu/items/${item.id}`);
+      push("Menu item deleted", { tone: "success" });
+      await loadMenu();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not delete item");
+    }
+  }
+
+  async function saveMenuItemEdit() {
+    if (!editingMenuItem) return;
+    setSavingMenuItem(true);
+    try {
+      await api.patch(`/admin/menu/items/${editingMenuItem.id}`, {
+        name: editingMenuItem.name.trim(),
+        description: editingMenuItem.description.trim(),
+        price: Number(editingMenuItem.priceText),
+        isVeg: editingMenuItem.isVeg,
+        isAvailable: editingMenuItem.isAvailable,
+        isPopular: editingMenuItem.isPopular,
+        isRecommended: editingMenuItem.isRecommended,
+        prepTime: Number(editingMenuItem.prepTimeText) || 15,
+        approvalStatus: editingMenuItem.approvalStatus,
+      });
+      push("Menu item updated", { tone: "success" });
+      setEditingMenuItem(null);
+      await loadMenu();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not save menu item");
+    } finally {
+      setSavingMenuItem(false);
+    }
+  }
+
+  async function deleteOrder(order: AdminOrder) {
+    if (!window.confirm(`Delete order ${order.orderNumber}? This cannot be undone.`)) return;
+    try {
+      await api.delete(`/admin/orders/${order.id}`);
+      push("Order deleted", { tone: "success" });
+      await load();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not delete order");
+    }
+  }
+
+  async function changeOrderStatus(orderId: string, status: string) {
+    try {
+      await api.patch(`/admin/orders/${orderId}/status`, { status });
+      push("Order status updated", { tone: "success" });
+      await load();
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not update order status");
+    }
+  }
+
   async function approveRider(riderId: string, riderName: string, approval: "APPROVED" | "REJECTED") {
     try {
       await api.patch(`/admin/riders/${riderId}`, { riderApproval: approval });
@@ -385,9 +547,9 @@ export function AdminPage() {
         )}
       </div>
       <div className="admin-tabs">
-        {(["metrics", "restaurants", "riders", "users", "orders", "service", "coupons", "banners", "help", "activity"] as Tab[]).map((name) => (
+        {(["metrics", "restaurants", "riders", "users", "orders", "menu", "service", "coupons", "banners", "help", "activity"] as Tab[]).map((name) => (
           <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-                          {name === "service" ? "Service area" : name === "banners" ? "Promotions" : name === "help" ? "Help" : name[0].toUpperCase() + name.slice(1)}
+                          {name === "service" ? "Service area" : name === "banners" ? "Promotions" : name === "help" ? "Help" : name === "menu" ? "Menu approval" : name[0].toUpperCase() + name.slice(1)}
           </button>
         ))}
       </div>
@@ -423,18 +585,49 @@ export function AdminPage() {
             <span />
           </div>
           {restaurants.map((restaurant) => (
-            <div className="table-row" key={restaurant.id}>
-              <strong>
-                {restaurant.name} <span className="muted">★ {restaurant.rating.toFixed(1)}</span>
-              </strong>
-              <span>{restaurant.owner?.name ?? "—"}</span>
-              <span>{restaurant.cuisines.join(", ")}</span>
-              <span>
-                <span className={`status ${restaurant.isOpen ? "delivered" : "cancelled"}`}>{restaurant.isOpen ? "Open" : "Closed"}</span>
-              </span>
-              <button className={`action ${restaurant.isActive ? "" : "reject"}`} onClick={() => void toggleRestaurant(restaurant)}>
-                {restaurant.isActive ? "Disable" : "Approve"}
-              </button>
+            <div key={restaurant.id}>
+              <div className="table-row">
+                <strong>
+                  {restaurant.name} <span className="muted">★ {restaurant.rating.toFixed(1)}</span>
+                </strong>
+                <span>{restaurant.owner?.name ?? "—"}</span>
+                <span>{restaurant.cuisines.join(", ")}</span>
+                <span>
+                  <span className={`status ${restaurant.isOpen ? "delivered" : "cancelled"}`}>{restaurant.isOpen ? "Open" : "Closed"}</span>
+                </span>
+                <span className="row-actions">
+                  <button className="action" onClick={() => openRiderPanel(restaurant)}>
+                    Riders ({restaurant.riderIds?.length ?? 0})
+                  </button>
+                  <button className={`action ${restaurant.isActive ? "" : "reject"}`} onClick={() => void toggleRestaurant(restaurant)}>
+                    {restaurant.isActive ? "Disable" : "Approve"}
+                  </button>
+                </span>
+              </div>
+              {riderPanelFor === restaurant.id && (
+                <div style={{ padding: "12px 20px", borderTop: "1px solid #edf1ed", background: "#fcfaf7" }}>
+                  <p className="muted" style={{ margin: "0 0 8px" }}>
+                    Enable riders for {restaurant.name}. Only enabled riders can be assigned to this restaurant. If none are enabled, no rider is assigned automatically.
+                  </p>
+                  {riders.length === 0 && <p className="muted">No riders registered yet.</p>}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", marginBottom: 10 }}>
+                    {riders
+                      .filter((rider) => rider.riderApproval === "APPROVED")
+                      .map((rider) => (
+                        <label key={rider.id} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+                          <input type="checkbox" checked={riderDraft.includes(rider.id)} onChange={() => toggleRiderDraft(rider.id)} />
+                          {rider.name} <span className="muted">({rider.riderStatus})</span>
+                        </label>
+                      ))}
+                  </div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button className="action accept" disabled={savingRiders} onClick={() => void saveRestaurantRiders(restaurant)}>
+                      {savingRiders ? "Saving…" : "Save riders"}
+                    </button>
+                    <button className="action" onClick={() => setRiderPanelFor(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </section>
@@ -451,6 +644,7 @@ export function AdminPage() {
             <span>TODAY</span>
             <span>TOTAL</span>
             <span>EARNINGS</span>
+            <span>RESTAURANTS</span>
             <span>JOINED</span>
             <span />
           </div>
@@ -476,6 +670,7 @@ export function AdminPage() {
               <span>{rider.todayDeliveries} / {inr(rider.todayEarnings)}</span>
               <span>{rider.totalDeliveries} / {inr(rider.totalEarnings)}</span>
               <span><strong>{inr(rider.totalEarnings)}</strong></span>
+              <span>{rider.restaurantNames && rider.restaurantNames.length > 0 ? rider.restaurantNames.join(", ") : "Not enabled"}</span>
               <span className="muted">{timeAgo(rider.createdAt)}</span>
               <span className="row-actions">
                 {rider.riderApproval === "PENDING" && (
@@ -562,13 +757,152 @@ export function AdminPage() {
           </div>
           {orders.map((order) => (
             <div className="table-row" key={order.id}>
-              <strong>{order.orderNumber}</strong>
+              <strong>
+                {order.orderNumber}
+                {order.riderName && <span className="muted"> · 🛵 {order.riderName}</span>}
+              </strong>
               <span>{order.customerName}</span>
               <span>{order.restaurantName}</span>
               <span>{inr(order.total)}</span>
-              <span className={`status ${statusTone(order.status as any)}`}>{STATUS_LABELS[order.status as keyof typeof STATUS_LABELS]}</span>
+              <span className="row-actions">
+                <span className={`status ${statusTone(order.status as any)}`}>{STATUS_LABELS[order.status as keyof typeof STATUS_LABELS]}</span>
+                <select
+                  aria-label={`Change status for ${order.orderNumber}`}
+                  value={order.status}
+                  onChange={(e) => void changeOrderStatus(order.id, e.target.value)}
+                >
+                  {ORDER_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {STATUS_LABELS[status]}
+                    </option>
+                  ))}
+                </select>
+                <button className="action reject" onClick={() => void deleteOrder(order)}>Delete</button>
+              </span>
             </div>
           ))}
+        </section>
+      )}
+
+      {tab === "menu" && (
+        <section className="service-area-form">
+          <div className="service-area-intro">
+            <h3>Menu approval</h3>
+            <p>Restaurant menu changes stay hidden from customers until you approve them. You can also edit or delete any category and item.</p>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+            <select value={menuStatusFilter} onChange={(e) => setMenuStatusFilter(e.target.value as any)}>
+              <option value="PENDING">Pending approval</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="ALL">All</option>
+            </select>
+            <button className="action" onClick={() => void loadMenu()}>Refresh</button>
+          </div>
+
+          <h4>Categories</h4>
+          <div className="table" style={{ marginBottom: 24 }}>
+            <div className="table-header">
+              <span>RESTAURANT</span>
+              <span>CATEGORY</span>
+              <span>STATUS</span>
+              <span />
+            </div>
+            {menuCategories.map((category) => (
+              <div className="table-row" key={category.id}>
+                <span>{category.restaurantName}</span>
+                <strong>{category.name}</strong>
+                <span className={`status ${category.approvalStatus === "APPROVED" ? "delivered" : category.approvalStatus === "REJECTED" ? "cancelled" : "preparing"}`}>
+                  {category.approvalStatus}
+                </span>
+                <span className="row-actions">
+                  <button className="action accept" onClick={() => void updateMenuCategory(category.id, { approvalStatus: "APPROVED" })}>Approve</button>
+                  <button className="action reject" onClick={() => void updateMenuCategory(category.id, { approvalStatus: "REJECTED" })}>Reject</button>
+                  <button className="action reject" onClick={() => void deleteMenuCategory(category)}>Delete</button>
+                </span>
+              </div>
+            ))}
+            {menuCategories.length === 0 && <p className="muted">No categories for this filter.</p>}
+          </div>
+
+          <h4>Items</h4>
+          <div className="table">
+            <div className="table-header">
+              <span>RESTAURANT</span>
+              <span>ITEM</span>
+              <span>PRICE</span>
+              <span>STATUS</span>
+              <span />
+            </div>
+            {menuItems.map((item) => (
+              <div className="table-row" key={item.id}>
+                <span>{item.restaurantName}</span>
+                <strong>{item.name}{!item.isVeg && <span className="muted"> · non-veg</span>}</strong>
+                <span>{inr(item.price)}</span>
+                <span className={`status ${item.approvalStatus === "APPROVED" ? "delivered" : item.approvalStatus === "REJECTED" ? "cancelled" : "preparing"}`}>
+                  {item.approvalStatus}
+                </span>
+                <span className="row-actions">
+                  <button className="action accept" onClick={() => void updateMenuItem(item.id, { approvalStatus: "APPROVED" })}>Approve</button>
+                  <button className="action reject" onClick={() => void updateMenuItem(item.id, { approvalStatus: "REJECTED" })}>Reject</button>
+                  <button className="action" onClick={() => setEditingMenuItem({ ...item, priceText: String(item.price), prepTimeText: String(item.prepTime) })}>Edit</button>
+                  <button className="action reject" onClick={() => void deleteMenuItem(item)}>Delete</button>
+                </span>
+              </div>
+            ))}
+            {menuItems.length === 0 && <p className="muted">No items for this filter.</p>}
+          </div>
+
+          {editingMenuItem && (
+            <div className="overlay">
+              <section className="sheet">
+                <button className="close" onClick={() => setEditingMenuItem(null)} aria-label="Close">×</button>
+                <p className="eyebrow">EDIT MENU ITEM</p>
+                <h2>{editingMenuItem.name}</h2>
+                <div className="form-grid">
+                  <label>
+                    Item name
+                    <input value={editingMenuItem.name} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, name: e.target.value })} />
+                  </label>
+                  <label>
+                    Price (₹)
+                    <input type="number" min={0} value={editingMenuItem.priceText} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, priceText: e.target.value })} />
+                  </label>
+                  <label>
+                    Prep time (min)
+                    <input type="number" min={1} max={120} value={editingMenuItem.prepTimeText} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, prepTimeText: e.target.value })} />
+                  </label>
+                  <label>
+                    Approval
+                    <select value={editingMenuItem.approvalStatus} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, approvalStatus: e.target.value })}>
+                      <option value="PENDING">Pending</option>
+                      <option value="APPROVED">Approved</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                  </label>
+                  <label className="wide">
+                    Description
+                    <textarea value={editingMenuItem.description} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, description: e.target.value })} />
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={editingMenuItem.isVeg} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, isVeg: e.target.checked })} /> Veg
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={editingMenuItem.isAvailable} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, isAvailable: e.target.checked })} /> Available
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={editingMenuItem.isPopular} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, isPopular: e.target.checked })} /> Bestseller
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={editingMenuItem.isRecommended} onChange={(e) => setEditingMenuItem({ ...editingMenuItem, isRecommended: e.target.checked })} /> Recommended
+                  </label>
+                </div>
+                <button className="submit" disabled={savingMenuItem || !editingMenuItem.name.trim()} onClick={() => void saveMenuItemEdit()}>
+                  {savingMenuItem ? "Saving…" : "Save changes"}
+                </button>
+              </section>
+            </div>
+          )}
         </section>
       )}
 

@@ -5,6 +5,8 @@ const categorySchema = new Schema(
     restaurantId: { type: Schema.Types.ObjectId, ref: "Restaurant", required: true, index: true },
     name: { type: String, required: true, trim: true },
     sortOrder: { type: Number, default: 0 },
+    // Restaurant changes stay hidden from customers until an admin approves them.
+    approvalStatus: { type: String, enum: ["PENDING", "APPROVED", "REJECTED"], default: "APPROVED" },
   },
   { timestamps: true },
 );
@@ -37,6 +39,8 @@ const menuItemSchema = new Schema(
     isRecommended: { type: Boolean, default: false },
     prepTime: { type: Number, default: 15, min: 1, max: 120 }, // minutes to prepare
     customizations: { type: [customizationSchema], default: [] },
+    // Restaurant changes stay hidden from customers until an admin approves them.
+    approvalStatus: { type: String, enum: ["PENDING", "APPROVED", "REJECTED"], default: "APPROVED" },
   },
   { timestamps: true },
 );

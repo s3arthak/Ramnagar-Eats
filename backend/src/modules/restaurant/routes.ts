@@ -9,7 +9,7 @@ import { emailService } from "../../services/email.js";
 import { sendPushToUser } from "../../services/push.js";
 import { assertTransition, RESTAURANT_TRANSITIONS } from "../../services/order-status.js";
 import { assignRiderToOrder } from "../../services/rider-assignment.js";
-import { emitOrder, getIo } from "../../sockets/index.js";
+import { emitOrder, emitToUser, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
 import { deliveredEmailDetails } from "../../utils/order-email.js";
 import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
@@ -44,6 +44,86 @@ router.get(
         customerName: nameBy.get(order.customerId.toString()) ?? "Customer",
         customerPhone: phoneBy.get(order.customerId.toString()) ?? "",
       })),
+    });
+  }),
+);
+
+// Riders enabled for this restaurant by the admin.
+router.get(
+  "/riders",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    const riderIds = (restaurant.riderIds ?? []).map((id: any) => id.toString());
+    const riders = riderIds.length > 0
+      ? await User.find({ _id: { $in: riderIds }, role: "RIDER", riderApproval: "APPROVED" }).select("name phone riderStatus").sort({ name: 1 })
+      : [];
+    return ok(response, {
+      riders: riders.map((rider) => ({
+        id: rider._id.toString(),
+        name: rider.name,
+        phone: rider.phone ?? "",
+        riderStatus: rider.riderStatus,
+      })),
+    });
+  }),
+);
+
+// Restaurant assigns an enabled rider to its own order (manual assignment).
+router.post(
+  "/orders/:orderId/assign-rider",
+  asyncHandler(async (request: AuthRequest, response) => {
+    const parsed = z.object({ riderId: z.string().min(1) }).safeParse(request.body);
+    if (!parsed.success) throw badRequest("Choose a rider", "VALIDATION_ERROR");
+    const restaurant = await ownedRestaurant(request);
+    if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+    const order = await Order.findOne({ _id: request.params.orderId, restaurantId: restaurant.id });
+    if (!order) throw notFound("Order not found", "ORDER_NOT_FOUND");
+    if (!["READY", "RIDER_ASSIGNED"].includes(order.status)) {
+      throw badRequest("A rider can be assigned only when the order is ready", "INVALID_STATUS_TRANSITION");
+    }
+    const allowedRiderIds = (restaurant.riderIds ?? []).map((id: any) => id.toString());
+    if (!allowedRiderIds.includes(parsed.data.riderId)) {
+      throw badRequest("This rider is not enabled for your restaurant", "RIDER_NOT_ENABLED");
+    }
+    const rider = await User.findOne({ _id: parsed.data.riderId, role: "RIDER", riderApproval: "APPROVED" }).select("name phone riderStatus");
+    if (!rider) throw badRequest("Rider is not available", "RIDER_NOT_AVAILABLE");
+
+    const previousRiderId = order.riderId?.toString();
+    if (previousRiderId && previousRiderId !== rider._id.toString()) {
+      await User.updateOne(
+        { _id: previousRiderId, currentOrderId: order._id },
+        { $unset: { currentOrderId: 1 }, $set: { riderStatus: "ONLINE" } },
+      );
+    }
+
+    order.riderId = rider._id as any;
+    if (order.status !== "RIDER_ASSIGNED" || previousRiderId !== rider._id.toString()) {
+      order.status = "RIDER_ASSIGNED";
+      order.statusHistory.push({ status: "RIDER_ASSIGNED", at: new Date() });
+    }
+    await order.save();
+
+    await User.findByIdAndUpdate(rider._id, { $set: { currentOrderId: order._id, riderStatus: "BUSY" } });
+
+    void sendPushToUser(rider._id.toString(), {
+      type: "ORDER_UPDATE",
+      title: "New delivery assigned",
+      body: `${order.orderNumber} — ${order.restaurantName} · ${order.items.length} item(s)`,
+      url: "/delivery",
+      tag: `order-${order.id}`,
+    }).catch(() => undefined);
+    try {
+      emitToUser(rider._id.toString(), "order:assigned", { order: orderDto(order) });
+      emitToUser(rider._id.toString(), "order:updated", { order: orderDto(order) });
+      emitOrder(getIo(), order, "order:updated");
+    } catch {
+      /* sockets not initialized */
+    }
+
+    return ok(response, {
+      order: orderDto(order, { name: rider.name, phone: rider.phone ?? "" }),
+      message: `Rider ${rider.name} assigned`,
     });
   }),
 );
@@ -95,7 +175,15 @@ router.patch(
     } catch {
       /* sockets not initialized */
     }
-    // When the order is ready, try to assign a rider automatically.
+    // Free the rider when the restaurant closes the order itself.
+    if (order.riderId && ["DELIVERED", "CANCELLED", "DELIVERY_FAILED"].includes(order.status)) {
+      await User.updateOne(
+        { _id: order.riderId, currentOrderId: order._id },
+        { $unset: { currentOrderId: 1 }, $set: { riderStatus: "ONLINE" } },
+      );
+    }
+    // When the order is ready, try to assign a rider automatically (only riders
+    // enabled for this restaurant by the admin).
     if (order.status === "READY") {
       void assignRiderToOrder(order.id.toString());
     }

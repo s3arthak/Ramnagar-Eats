@@ -30,10 +30,13 @@ export interface RestaurantProfile {
   location: { lat: number; lng: number } | null;
 }
 
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+
 export interface MenuCategory {
   id: string;
   name: string;
   sortOrder: number;
+  approvalStatus?: ApprovalStatus;
 }
 
 export interface MenuItem {
@@ -49,9 +52,10 @@ export interface MenuItem {
   isRecommended: boolean;
   prepTime: number;
   customizations: { name: string; required: boolean; options: { name: string; price: number }[] }[];
+  approvalStatus?: ApprovalStatus;
 }
 
-export type OrderStatus = "PLACED" | "CONFIRMED" | "PREPARING" | "READY" | "RIDER_ASSIGNED" | "RIDER_ACCEPTED" | "PICKED_UP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+export type OrderStatus = "PLACED" | "CONFIRMED" | "PREPARING" | "READY" | "RIDER_ASSIGNED" | "RIDER_ACCEPTED" | "PICKED_UP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED" | "DELIVERY_FAILED";
 
 export interface Order {
   id: string;

@@ -19,6 +19,8 @@ const offerSchema = new Schema(
 const restaurantSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User" },
+    // Riders enabled by admin for this restaurant. Empty = no rider is assigned automatically.
+    riderIds: { type: [{ type: Schema.Types.ObjectId, ref: "User" }], default: [] },
     name: { type: String, required: true, trim: true, maxlength: 100 },
     description: { type: String, default: "", maxlength: 700 },
     phone: { type: String, trim: true },

@@ -195,7 +195,12 @@ const ownerRestaurantDto = (restaurant: any) =>
       }
     : null;
 
-const ownerCategoryDto = (category: any) => ({ id: category._id.toString(), name: category.name, sortOrder: category.sortOrder });
+const ownerCategoryDto = (category: any) => ({
+  id: category._id.toString(),
+  name: category.name,
+  sortOrder: category.sortOrder,
+  approvalStatus: category.approvalStatus ?? "APPROVED",
+});
 const ownerItemDto = (item: any) => ({
   id: item._id.toString(),
   categoryId: item.categoryId.toString(),
@@ -209,6 +214,7 @@ const ownerItemDto = (item: any) => ({
   isRecommended: item.isRecommended ?? false,
   prepTime: item.prepTime ?? 15,
   customizations: item.customizations ?? [],
+  approvalStatus: item.approvalStatus ?? "APPROVED",
 });
 
 ownerRouter.get("/", asyncHandler(async (request: AuthRequest, response) => ok(response, { restaurant: ownerRestaurantDto(await currentRestaurant(request)) })));
@@ -237,13 +243,17 @@ ownerRouter.post("/categories", asyncHandler(async (request: AuthRequest, respon
   if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
   const restaurant = await currentRestaurant(request);
   if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
-  return ok(response, { category: ownerCategoryDto(await MenuCategory.create({ ...parsed.data, restaurantId: restaurant.id })) }, 201);
+  return ok(response, { category: ownerCategoryDto(await MenuCategory.create({ ...parsed.data, restaurantId: restaurant.id, approvalStatus: "PENDING" })) }, 201);
 }));
 ownerRouter.patch("/categories/:id", asyncHandler(async (request: AuthRequest, response) => {
   const parsed = categorySchema.partial().safeParse(request.body);
   if (!parsed.success) throw badRequest("Invalid category", "VALIDATION_ERROR");
   const restaurant = await currentRestaurant(request);
-  const category = await MenuCategory.findOneAndUpdate({ _id: request.params.id, restaurantId: restaurant?.id }, parsed.data, { returnDocument: "after" });
+  const category = await MenuCategory.findOneAndUpdate(
+    { _id: request.params.id, restaurantId: restaurant?.id },
+    { ...parsed.data, approvalStatus: "PENDING" },
+    { returnDocument: "after" },
+  );
   if (!category) throw notFound("Category not found");
   return ok(response, { category: ownerCategoryDto(category) });
 }));
@@ -267,13 +277,17 @@ ownerRouter.post("/menu-items", asyncHandler(async (request: AuthRequest, respon
   if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
   const category = await MenuCategory.exists({ _id: parsed.data.categoryId, restaurantId: restaurant.id });
   if (!category) throw badRequest("Select one of your own categories", "VALIDATION_ERROR");
-  return ok(response, { item: ownerItemDto(await MenuItem.create({ ...parsed.data, restaurantId: restaurant.id })) }, 201);
+  return ok(response, { item: ownerItemDto(await MenuItem.create({ ...parsed.data, restaurantId: restaurant.id, approvalStatus: "PENDING" })) }, 201);
 }));
 ownerRouter.patch("/menu-items/:id", asyncHandler(async (request: AuthRequest, response) => {
   const parsed = itemSchema.partial().safeParse(request.body);
   if (!parsed.success) throw badRequest("Invalid menu item", "VALIDATION_ERROR");
   const restaurant = await currentRestaurant(request);
-  const item = await MenuItem.findOneAndUpdate({ _id: request.params.id, restaurantId: restaurant?.id }, parsed.data, { returnDocument: "after", runValidators: true });
+  const item = await MenuItem.findOneAndUpdate(
+    { _id: request.params.id, restaurantId: restaurant?.id },
+    { ...parsed.data, approvalStatus: "PENDING" },
+    { returnDocument: "after", runValidators: true },
+  );
   if (!item) throw notFound("Menu item not found");
   return ok(response, { item: ownerItemDto(item) });
 }));
@@ -355,9 +369,11 @@ router.get(
       .select("name description cuisines phone location isActive isOpen isAcceptingOrders openingTime closingTime isPureVeg coverImage logo rating ratingCount deliveryTimeMin deliveryTimeMax priceForTwo minOrder offers")
       .lean();
     if (!restaurant) throw notFound("Restaurant not found");
+    // Customers see only admin-approved categories and items.
+    const approvedFilter: any = { $nin: ["PENDING", "REJECTED"] };
     const [categories, items] = await Promise.all([
-      MenuCategory.find({ restaurantId: restaurant._id }).sort({ sortOrder: 1, name: 1 }).lean(),
-      MenuItem.find({ restaurantId: restaurant._id }).sort({ createdAt: 1 }).lean(),
+      MenuCategory.find({ restaurantId: restaurant._id, approvalStatus: approvedFilter }).sort({ sortOrder: 1, name: 1 }).lean(),
+      MenuItem.find({ restaurantId: restaurant._id, approvalStatus: approvedFilter }).sort({ createdAt: 1 }).lean(),
     ]);
     // Single pass to bucket items by category instead of filtering per category.
     const itemsByCategory = new Map<string, typeof items>();

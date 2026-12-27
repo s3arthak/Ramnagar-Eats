@@ -1,4 +1,5 @@
 import { User } from "../models/User.js";
+import { Restaurant } from "../models/Restaurant.js";
 import { Order, type OrderStatus } from "../models/Order.js";
 import { sendPushToUser } from "./push.js";
 import { emitToUser } from "../sockets/index.js";
@@ -17,7 +18,14 @@ export async function assignRiderToOrder(orderId: string): Promise<void> {
     if (!order || order.status !== "READY") return;
     if (order.riderId) return; // already assigned
 
+    // Only riders enabled by admin for this restaurant can be auto-assigned.
+    // If admin enabled none, the restaurant must assign a rider itself (or leave it).
+    const restaurant = await Restaurant.findById(order.restaurantId).select("riderIds").lean();
+    const allowedRiderIds = ((restaurant as any)?.riderIds ?? []).map((id: any) => id.toString());
+    if (allowedRiderIds.length === 0) return;
+
     const riders = await User.find({
+      _id: { $in: allowedRiderIds },
       role: "RIDER",
       riderStatus: "ONLINE",
       riderApproval: "APPROVED",
