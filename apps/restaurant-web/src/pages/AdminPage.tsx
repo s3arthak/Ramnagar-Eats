@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { inr, timeAgo } from "../lib/format";
 import { ORDER_STATUSES, STATUS_LABELS, statusTone } from "../lib/order";
+import { getSocket } from "../lib/socket";
 import { useToast } from "../context/ToastContext";
 
 interface Metrics {
@@ -13,6 +15,14 @@ interface Metrics {
   revenue: number;
   rangeOrders?: number | null;
   rangeRevenue?: number | null;
+  pendingRiders?: number;
+  onlineRiders?: number;
+  openHelpTickets?: number;
+  pendingMenuItems?: number;
+  todayRevenue?: number;
+  avgOrderValue?: number;
+  daily?: { date: string; orders: number; revenue: number }[];
+  topRestaurants?: { name: string; orders: number; revenue: number }[];
 }
 interface AdminRestaurant {
   id: string;
@@ -140,7 +150,30 @@ interface AdminMenuItem {
 
 const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pincode: "", radiusKm: 15 };
 
+const TABS: Tab[] = ["metrics", "restaurants", "riders", "users", "orders", "menu", "service", "coupons", "banners", "help", "activity"];
 type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "menu" | "service" | "coupons" | "banners" | "help" | "activity";
+
+const TAB_LABELS: Record<Tab, string> = {
+  metrics: "Overview",
+  restaurants: "Restaurants",
+  riders: "Riders",
+  users: "Users",
+  orders: "Orders",
+  menu: "Menu approval",
+  service: "Service area",
+  coupons: "Coupons",
+  banners: "Promotions",
+  help: "Help",
+  activity: "Activity",
+};
+
+function tabFromParam(param?: string): Tab {
+  if (param && (TABS as string[]).includes(param)) return param as Tab;
+  if (param === "service-area") return "service";
+  if (param === "promotions") return "banners";
+  if (param === "overview") return "metrics";
+  return "metrics";
+}
 
 interface CouponForm {
   code: string;
@@ -165,7 +198,13 @@ const EMPTY_COUPON: CouponForm = {
 };
 
 export function AdminPage() {
-  const [tab, setTab] = useState<Tab>("metrics");
+  const params = useParams<{ tab?: string }>();
+  const navigate = useNavigate();
+  const [tab, setTabState] = useState<Tab>(() => tabFromParam(params.tab));
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    navigate(next === "metrics" ? "/admin" : `/admin/${next}`, { replace: false });
+  };
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [restaurants, setRestaurants] = useState<AdminRestaurant[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -198,6 +237,7 @@ export function AdminPage() {
   const [menuStatusFilter, setMenuStatusFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("PENDING");
   const [editingMenuItem, setEditingMenuItem] = useState<(AdminMenuItem & { priceText: string; prepTimeText: string }) | null>(null);
   const [savingMenuItem, setSavingMenuItem] = useState(false);
+  const lastLiveRefresh = useRef(0);
 
   const dateQuery = useCallback(() => {
     const params = new URLSearchParams();
@@ -279,11 +319,43 @@ export function AdminPage() {
   }, [load]);
 
   useEffect(() => {
+    const next = tabFromParam(params.tab);
+    setTabState((current) => (current === next ? current : next));
+  }, [params.tab]);
+
+  useEffect(() => {
     if (tab === "banners") void loadBanners();
     if (tab === "help") void loadHelp();
     if (tab === "activity") void loadLogs();
     if (tab === "menu") void loadMenu();
   }, [tab, loadBanners, loadHelp, loadLogs, loadMenu]);
+
+  // Live refresh: new orders and notifications update the dashboard without a reload.
+  useEffect(() => {
+    const liveRefresh = () => {
+      const now = Date.now();
+      if (now - lastLiveRefresh.current < 2000) return;
+      lastLiveRefresh.current = now;
+      void load();
+      if (tab === "help") void loadHelp();
+      if (tab === "banners") void loadBanners();
+      if (tab === "menu") void loadMenu();
+      if (tab === "activity") void loadLogs();
+    };
+    const socket = getSocket();
+    socket.on("order:new", liveRefresh);
+    socket.on("order:updated", liveRefresh);
+    socket.on("notification:new", liveRefresh);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") liveRefresh();
+    }, 30_000);
+    return () => {
+      socket.off("order:new", liveRefresh);
+      socket.off("order:updated", liveRefresh);
+      socket.off("notification:new", liveRefresh);
+      window.clearInterval(timer);
+    };
+  }, [tab, load, loadHelp, loadBanners, loadMenu, loadLogs]);
 
   async function replyHelpTicket(ticketId: string) {
     const text = (helpReplyText[ticketId] ?? "").trim();
@@ -524,6 +596,14 @@ export function AdminPage() {
     }
   }
 
+  const tabBadge: Partial<Record<Tab, number>> = {
+    riders: metrics?.pendingRiders ?? 0,
+    help: metrics?.openHelpTickets ?? 0,
+    menu: metrics?.pendingMenuItems ?? 0,
+  };
+  const daily = metrics?.daily ?? [];
+  const dailyMax = Math.max(1, ...daily.map((day) => day.orders));
+
   return (
     <>
       <header>
@@ -531,48 +611,154 @@ export function AdminPage() {
           <p className="eyebrow">PLATFORM ADMIN</p>
           <h1>Admin</h1>
         </div>
+        <span className={`status ${activeOrdersCount(metrics) > 0 ? "preparing" : "delivered"}`}>{activeOrdersCount(metrics)} active orders</span>
       </header>
       {notice && <p className="notice">{notice}</p>}
-      <div className="admin-filters">
-        <label>
-          From
-          <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-        </label>
-        <label>
-          To
-          <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-        </label>
-        {(fromDate || toDate) && (
-          <button className="action" onClick={() => { setFromDate(""); setToDate(""); }}>Clear dates</button>
-        )}
-      </div>
-      <div className="admin-tabs">
-        {(["metrics", "restaurants", "riders", "users", "orders", "menu", "service", "coupons", "banners", "help", "activity"] as Tab[]).map((name) => (
-          <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-                          {name === "service" ? "Service area" : name === "banners" ? "Promotions" : name === "help" ? "Help" : name === "menu" ? "Menu approval" : name[0].toUpperCase() + name.slice(1)}
-          </button>
-        ))}
-      </div>
+
+      <div className="admin-layout">
+        <nav className="admin-tabs" aria-label="Admin sections">
+          {TABS.map((name) => (
+            <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
+              <span>{TAB_LABELS[name]}</span>
+              {(tabBadge[name] ?? 0) > 0 && <em>{tabBadge[name]}</em>}
+            </button>
+          ))}
+        </nav>
+        <div className="admin-content">
+          <div className="admin-filters">
+            <label>
+              From
+              <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            </label>
+            <label>
+              To
+              <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            </label>
+            {(fromDate || toDate) && (
+              <button className="action" onClick={() => { setFromDate(""); setToDate(""); }}>Clear dates</button>
+            )}
+          </div>
 
       {tab === "metrics" && metrics && (
-        <section className="stats">
-          {[
-            ["Total orders", String(metrics.totalOrders), "All time"],
-            ["Today's orders", String(metrics.todayOrders), "Since midnight"],
-            ...(metrics.rangeOrders != null ? [["Orders in range", String(metrics.rangeOrders), `${fromDate || "start"} to ${toDate || "today"}`]] : []),
-            ["Active orders", String(metrics.activeOrders), "In progress"],
-            ["Restaurants", String(metrics.restaurants), "Online"],
-            ["Customers", String(metrics.customers), "Registered"],
-            ["Revenue", inr(metrics.revenue), "Delivered orders"],
-            ...(metrics.rangeRevenue != null ? [["Revenue in range", inr(metrics.rangeRevenue), "Delivered orders"]] : []),
-          ].map(([label, value, note]) => (
-            <article key={label}>
-              <p>{label}</p>
-              <strong>{value}</strong>
-              <small>{note}</small>
-            </article>
-          ))}
-        </section>
+        <div className="admin-overview">
+          <section className="stats">
+            {[
+              ["Today's orders", String(metrics.todayOrders), "Since midnight"],
+              ["Today's revenue", inr(metrics.todayRevenue ?? 0), "Delivered today"],
+              ["Active orders", String(metrics.activeOrders), "In progress"],
+              ["Avg order value", inr(metrics.avgOrderValue ?? 0), "Delivered orders"],
+              ["Total orders", String(metrics.totalOrders), "All time"],
+              ["Revenue", inr(metrics.revenue), "All delivered"],
+              ["Restaurants", String(metrics.restaurants), "Active"],
+              ["Customers", String(metrics.customers), "Registered"],
+              ...(metrics.rangeOrders != null ? [["Orders in range", String(metrics.rangeOrders), `${fromDate || "start"} to ${toDate || "today"}`]] : []),
+              ...(metrics.rangeRevenue != null ? [["Revenue in range", inr(metrics.rangeRevenue), "Delivered in range"]] : []),
+            ].map(([label, value, note]) => (
+              <article key={label}>
+                <p>{label}</p>
+                <strong>{value}</strong>
+                <small>{note}</small>
+              </article>
+            ))}
+          </section>
+
+          <section className="admin-ops">
+            <button className="ops-card" onClick={() => setTab("riders")}>
+              <small>Riders</small>
+              <strong>{metrics.onlineRiders ?? 0} online</strong>
+              <span>{metrics.pendingRiders ?? 0} pending approval</span>
+            </button>
+            <button className="ops-card" onClick={() => setTab("menu")}>
+              <small>Menu approvals</small>
+              <strong>{metrics.pendingMenuItems ?? 0} pending</strong>
+              <span>Review new items</span>
+            </button>
+            <button className="ops-card" onClick={() => setTab("help")}>
+              <small>Help desk</small>
+              <strong>{metrics.openHelpTickets ?? 0} open</strong>
+              <span>Customer queries</span>
+            </button>
+            <button className="ops-card" onClick={() => setTab("orders")}>
+              <small>Order control</small>
+              <strong>{metrics.totalOrders} total</strong>
+              <span>Manage live orders</span>
+            </button>
+          </section>
+
+          <div className="admin-overview-grid">
+            <section className="admin-panel">
+              <div className="section-title">
+                <div>
+                  <p className="eyebrow">LAST 7 DAYS</p>
+                  <h2>Order activity</h2>
+                </div>
+              </div>
+              <div className="bar-chart">
+                {daily.map((day) => (
+                  <div className="bar-col" key={day.date} title={`${day.date}: ${day.orders} orders · ${inr(day.revenue)}`}>
+                    <span className="bar-value">{day.orders}</span>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ height: `${Math.max(6, (day.orders / dailyMax) * 100)}%` }} />
+                    </div>
+                    <small>{new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" })}</small>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="admin-panel">
+              <div className="section-title">
+                <div>
+                  <p className="eyebrow">TOP EARNERS</p>
+                  <h2>Restaurants</h2>
+                </div>
+              </div>
+              {(metrics.topRestaurants ?? []).length === 0 ? (
+                <p className="muted">No delivered orders yet.</p>
+              ) : (
+                <ol className="top-list">
+                  {(metrics.topRestaurants ?? []).map((row, index) => (
+                    <li key={row.name}>
+                      <span className="top-rank">{index + 1}</span>
+                      <strong>{row.name}</strong>
+                      <small>{row.orders} orders</small>
+                      <b>{inr(row.revenue)}</b>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+
+          <section className="admin-panel">
+            <div className="section-title">
+              <div>
+                <p className="eyebrow">LIVE</p>
+                <h2>Recent orders</h2>
+              </div>
+              <button className="link-button" onClick={() => setTab("orders")}>View all →</button>
+            </div>
+            <div className="table">
+              <div className="table-header">
+                <span>ORDER</span>
+                <span>CUSTOMER</span>
+                <span>RESTAURANT</span>
+                <span>TOTAL</span>
+                <span>STATUS</span>
+              </div>
+              {orders.slice(0, 6).map((order) => (
+                <div className="table-row" key={order.id}>
+                  <strong>{order.orderNumber}</strong>
+                  <span>{order.customerName}</span>
+                  <span>{order.restaurantName}</span>
+                  <span>{inr(order.total)}</span>
+                  <span className={`status ${statusTone(order.status as any)}`}>{STATUS_LABELS[order.status as keyof typeof STATUS_LABELS]}</span>
+                </div>
+              ))}
+              {orders.length === 0 && <p className="muted" style={{ padding: 16 }}>No orders yet.</p>}
+            </div>
+          </section>
+        </div>
       )}
 
       {tab === "restaurants" && (
@@ -713,7 +899,7 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Delivery area</h3>
-            <p>This is the center for your delivery area. Orders outside this area are not accepted.</p>
+            <p>Orders outside this area are rejected.</p>
           </div>
           <div className="form-grid">
             <label>
@@ -785,7 +971,7 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Menu approval</h3>
-            <p>Restaurant menu changes stay hidden from customers until you approve them. You can also edit or delete any category and item.</p>
+            <p>New menu items stay hidden until approved.</p>
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
             <select value={menuStatusFilter} onChange={(e) => setMenuStatusFilter(e.target.value as any)}>
@@ -907,7 +1093,7 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Coupons</h3>
-            <p>Create and manage discount codes. Active coupons are applied automatically at checkout.</p>
+            <p>Active coupons apply at checkout.</p>
           </div>
           <div className="form-grid">
             <label>
@@ -987,7 +1173,6 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Create platform banner</h3>
-            <p>Upload a banner image and save it as a platform-wide promotional banner.</p>
           </div>
           <div className="form-grid">
             <label className="wide">
@@ -1018,7 +1203,6 @@ export function AdminPage() {
 
           <div className="service-area-intro" style={{ marginTop: 24 }}>
             <h3>Promotions</h3>
-            <p>All promotional banners created by restaurants and admins. Send any saved banner to all users, or disable inappropriate ones.</p>
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
             <input placeholder="Search title" value={bannerSearch} onChange={(e) => setBannerSearch(e.target.value)} />
@@ -1040,7 +1224,7 @@ export function AdminPage() {
             </div>
             {adminBanners.map((b) => (
               <div className="table-row" key={b.id}>
-                <span>{b.imageUrl ? <img src={b.imageUrl} alt={b.title} style={{ width: 48, height: 28, objectFit: "cover", borderRadius: 4 }} /> : "—"}</span>
+                <span>{b.imageUrl ? <img src={b.imageUrl} alt={b.title} loading="lazy" decoding="async" style={{ width: 48, height: 28, objectFit: "cover", borderRadius: 4 }} /> : "—"}</span>
                 <span>{b.restaurantName ?? (b.createdByRole === "ADMIN" ? "Platform" : "—")}</span>
                 <strong>{b.title}</strong>
                 <span>{b.totalPushes}</span>
@@ -1093,7 +1277,6 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Customer help queries</h3>
-            <p>Questions sent by customers about their orders. Reply here to answer the customer and restaurant.</p>
           </div>
           {helpTickets.length === 0 && <p className="muted">No help queries yet.</p>}
           {helpTickets.map((ticket) => (
@@ -1141,7 +1324,6 @@ export function AdminPage() {
         <section className="service-area-form">
           <div className="service-area-intro">
             <h3>Admin activity</h3>
-            <p>Recent changes made from the admin panel. Use the date filter above to narrow the list.</p>
           </div>
           <div className="table">
             <div className="table-header">
@@ -1162,6 +1344,12 @@ export function AdminPage() {
           </div>
         </section>
       )}
+        </div>
+      </div>
     </>
   );
+}
+
+function activeOrdersCount(metrics: Metrics | null): number {
+  return metrics?.activeOrders ?? 0;
 }

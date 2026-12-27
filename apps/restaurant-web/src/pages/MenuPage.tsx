@@ -130,7 +130,7 @@ export function MenuPage() {
               Add
             </button>
           </div>
-          {categories.length === 0 && <p className="empty-inline">Add your first category to start building the menu.</p>}
+          {categories.length === 0 && <p className="empty-inline">Add a category first.</p>}
           {categories.map((category) => (
             <div className="row" key={category.id}>
               {renaming?.id === category.id ? (

@@ -60,6 +60,7 @@ export type OrderStatus = "PLACED" | "CONFIRMED" | "PREPARING" | "READY" | "RIDE
 export interface Order {
   id: string;
   orderNumber: string;
+  restaurantName?: string;
   customerName: string;
   customerPhone?: string;
   items: { itemId: string; name: string; price: number; quantity: number; customizations: { name: string; optionName: string; price: number }[] }[];
@@ -80,6 +81,18 @@ export interface Order {
 
 export interface DashboardData {
   restaurant: { id: string; name: string; isOpen: boolean; isAcceptingOrders: boolean };
+  ridersEnabled?: boolean;
   stats: { todayOrders: number; pendingOrders: number; activeOrders: number; readyOrders: number; todayRevenue: number; totalOrders: number };
   recentOrders: Order[];
+}
+
+export interface InboxNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  imageUrl: string;
+  deepLinkUrl: string;
+  readAt: string | null;
+  createdAt: string;
 }

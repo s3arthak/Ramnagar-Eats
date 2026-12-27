@@ -151,7 +151,6 @@ export function NotificationsPage() {
       <section className="service-area-form" style={{ marginBottom: 24 }}>
         <div className="service-area-intro">
           <h3>{editingId ? "Edit banner" : "Create banner"}</h3>
-          <p>Upload an image (JPEG, PNG or WebP, max 5 MB). It is resized to the correct banner size automatically.</p>
         </div>
         <div className="form-grid">
           {!editingId && (
@@ -176,7 +175,7 @@ export function NotificationsPage() {
 
         <div className="notification-preview" aria-label="Notification preview" style={{ marginBottom: 12 }}>
           <small>PREVIEW</small>
-          {preview && <img src={preview} alt="preview" style={{ width: "100%", borderRadius: 8, marginBottom: 8 }} />}
+          {preview && <img src={preview} alt="preview" decoding="async" style={{ width: "100%", borderRadius: 8, marginBottom: 8 }} />}
           <strong>{form.title.trim() || "Ramnagar Eats"}</strong>
           <p>{form.description.trim() || "Your message will appear here."}</p>
         </div>
@@ -211,7 +210,7 @@ export function NotificationsPage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16 }}>
             {banners.map((b) => (
               <article key={b.id} style={{ border: "1px solid var(--gray-200)", borderRadius: 12, overflow: "hidden" }}>
-                {b.imageUrl && <img src={b.imageUrl} alt={b.title} style={{ width: "100%", height: 140, objectFit: "cover" }} />}
+                {b.imageUrl && <img src={b.imageUrl} alt={b.title} loading="lazy" decoding="async" style={{ width: "100%", height: 140, objectFit: "cover" }} />}
                 <div style={{ padding: 12 }}>
                   <strong>{b.title}</strong>
                   <p style={{ fontSize: 13, color: "var(--muted)", margin: "4px 0 8px" }}>{b.description}</p>

@@ -32,11 +32,11 @@ export function statusTone(status: OrderStatus): string {
   if (status === "CANCELLED" || status === "DELIVERY_FAILED") return "cancelled";
   if (status === "DELIVERED") return "delivered";
   if (status === "PLACED") return "new";
-  if (status === "RIDER_ASSIGNED" || status === "RIDER_ACCEPTED") return "preparing";
+  if (status === "READY") return "ready";
   return "preparing";
 }
 
-/** Statuses a restaurant can move an order to from its current status. */
+/** Statuses a restaurant can move an order to when a rider is enabled. */
 export const RESTAURANT_NEXT: Record<OrderStatus, OrderStatus[]> = {
   PLACED: ["CONFIRMED", "CANCELLED"],
   CONFIRMED: ["PREPARING", "CANCELLED"],
@@ -51,8 +51,24 @@ export const RESTAURANT_NEXT: Record<OrderStatus, OrderStatus[]> = {
   DELIVERY_FAILED: [],
 };
 
+/** When the admin has enabled no rider, the restaurant delivers orders itself. */
+export const SELF_DELIVERY_NEXT: Record<OrderStatus, OrderStatus[]> = {
+  ...RESTAURANT_NEXT,
+  READY: ["PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"],
+  PICKED_UP: ["OUT_FOR_DELIVERY", "DELIVERED"],
+  OUT_FOR_DELIVERY: ["DELIVERED", "DELIVERY_FAILED"],
+};
+
+/** Statuses a restaurant can move an order to from its current status. */
+export function restaurantNext(status: OrderStatus, selfDelivery: boolean): OrderStatus[] {
+  return (selfDelivery ? SELF_DELIVERY_NEXT : RESTAURANT_NEXT)[status] ?? [];
+}
+
 /** The next action a restaurant can take, if any. */
-export function nextAction(status: OrderStatus): { label: string; next: OrderStatus; tone?: "primary" | "danger" } | null {
+export function nextAction(
+  status: OrderStatus,
+  selfDelivery = false,
+): { label: string; next: OrderStatus; tone?: "primary" | "danger" } | null {
   switch (status) {
     case "PLACED":
       return { label: "Accept order", next: "CONFIRMED" };
@@ -61,13 +77,13 @@ export function nextAction(status: OrderStatus): { label: string; next: OrderSta
     case "PREPARING":
       return { label: "Mark ready", next: "READY" };
     case "READY":
-      return null; // restaurant assigns an enabled rider manually
+      return selfDelivery ? { label: "Out for delivery", next: "OUT_FOR_DELIVERY" } : null;
+    case "PICKED_UP":
+      return { label: "Out for delivery", next: "OUT_FOR_DELIVERY" };
     case "RIDER_ASSIGNED":
       return { label: "Mark rider accepted", next: "RIDER_ACCEPTED" };
     case "RIDER_ACCEPTED":
       return { label: "Mark picked up", next: "PICKED_UP" };
-    case "PICKED_UP":
-      return { label: "Mark out for delivery", next: "OUT_FOR_DELIVERY" };
     case "OUT_FOR_DELIVERY":
       return { label: "Mark delivered", next: "DELIVERED" };
     default:

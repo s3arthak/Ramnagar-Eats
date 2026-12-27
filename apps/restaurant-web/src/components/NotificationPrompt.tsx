@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Bell, X } from "lucide-react";
+import { enableRestaurantAlerts } from "../utils/orderAlerts";
 
 const DISMISSED_KEY = "restaurant-notification-prompt-dismissed";
 
 /**
- * Shows a one-time prompt asking the restaurant owner to enable notifications.
+ * Shows a one-time prompt asking the restaurant owner to enable alerts.
  * Dismissed permanently once the user clicks X or allows/denies.
  */
 export function NotificationPrompt() {
@@ -27,7 +28,7 @@ export function NotificationPrompt() {
 
   async function allow() {
     try {
-      await Notification.requestPermission();
+      await enableRestaurantAlerts();
     } catch {
       /* ignore */
     }
@@ -40,8 +41,8 @@ export function NotificationPrompt() {
         <Bell size={20} />
       </div>
       <div className="notification-prompt-text">
-        <strong>Stay updated on orders</strong>
-        <p>Get notified when new orders come in and need your attention.</p>
+        <strong>Turn on order alerts</strong>
+        <p>Loud sound and pop-up for every new order.</p>
       </div>
       <div className="notification-prompt-actions">
         <button className="notification-prompt-allow" onClick={() => void allow()}>

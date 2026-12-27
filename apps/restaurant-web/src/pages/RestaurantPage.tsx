@@ -105,14 +105,13 @@ export function RestaurantPage({ restaurant, onChange }: { restaurant: Restauran
     <>
       <header>
         <div>
-          <p className="eyebrow">RESTAURANT PROFILE</p>
+          <p className="eyebrow">PROFILE</p>
           <h1>Restaurant</h1>
         </div>
       </header>
       {notice && <p className="notice">{notice}</p>}
       <form className="form-card" onSubmit={save}>
-        <h2>Restaurant details</h2>
-        <p>These details are shown to customers nearby.</p>
+        <h2>Details</h2>
         <div className="form-grid">
           <div className="wide image-field">
             <span className="field-label">Cover photo</span>
@@ -198,9 +197,7 @@ export function RestaurantPage({ restaurant, onChange }: { restaurant: Restauran
                 />
               </label>
             </div>
-            <p className="field-hint">
-              Used to calculate delivery and assign riders. Enter both coordinates in decimal degrees. Leave both empty to keep the current coordinates.
-            </p>
+            <p className="field-hint">Decimal degrees. Leave empty to keep current coordinates.</p>
           </div>
           <label>
             Opening time (24h, optional)
@@ -210,7 +207,7 @@ export function RestaurantPage({ restaurant, onChange }: { restaurant: Restauran
             Closing time (24h, optional)
             <input type="time" value={form.closingTime} onChange={(event) => update("closingTime", event.target.value)} />
           </label>
-          <p className="field-hint">Leave both empty for 24/7. Outside these hours the restaurant shows as closed and stops taking orders automatically.</p>
+          <p className="field-hint">Leave empty for 24/7.</p>
           <label className="wide">
             Description
             <textarea value={form.description} onChange={(event) => update("description", event.target.value)} />

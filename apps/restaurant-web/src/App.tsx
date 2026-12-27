@@ -69,6 +69,7 @@ function Workspace() {
         <Routes>
           <Route path="/login" element={<Navigate to="/admin" replace />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/admin/:tab" element={<AdminPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </Shell>

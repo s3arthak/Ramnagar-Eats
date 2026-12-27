@@ -4,16 +4,11 @@ import { api } from "../lib/api";
 import { inr, timeAgo } from "../lib/format";
 import { STATUS_LABELS, statusTone } from "../lib/order";
 import { getSocket } from "../lib/socket";
-import { useToast } from "../context/ToastContext";
-import type { DashboardData, Order } from "../lib/types";
+import type { DashboardData } from "../lib/types";
 
 export function DashboardPage({ onSetup }: { onSetup: () => void }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [notice, setNotice] = useState("");
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
-    typeof Notification === "undefined" ? "unsupported" : Notification.permission,
-  );
-  const { push } = useToast();
 
   const load = useCallback(async () => {
     try {
@@ -26,35 +21,35 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 15000);
-    const handleNew = (payload: { order: Order }) => {
-      push("🔔 New order", { body: `${payload.order.orderNumber} · ${inr(payload.order.total)}`, tone: "success" });
-      void load();
-    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 20_000);
     const handleUpdated = () => void load();
-    getSocket().on("order:new", handleNew);
+    getSocket().on("order:new", handleUpdated);
     getSocket().on("order:updated", handleUpdated);
+    getSocket().on("notification:new", handleUpdated);
     return () => {
       clearInterval(timer);
-      getSocket().off("order:new", handleNew);
+      getSocket().off("order:new", handleUpdated);
       getSocket().off("order:updated", handleUpdated);
+      getSocket().off("notification:new", handleUpdated);
     };
-  }, [load, push]);
+  }, [load]);
 
   if (!data) {
     return (
       <>
         <header>
           <div>
-            <p className="eyebrow">RESTAURANT DASHBOARD</p>
+            <p className="eyebrow">DASHBOARD</p>
             <h1>Dashboard</h1>
           </div>
         </header>
         {notice && <p className="notice">{notice}</p>}
-        {!notice && <p className="notice">Loading your dashboard…</p>}
+        {!notice && <p className="notice">Loading…</p>}
         {notice?.includes("profile") && (
           <div className="empty">
-            <p>Add your restaurant details and menu to start receiving local orders.</p>
+            <p>Add your restaurant details and menu to start receiving orders.</p>
             <button className="action" onClick={onSetup}>
               Set up restaurant
             </button>
@@ -64,10 +59,11 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
     );
   }
 
+  const isOpen = data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false;
   const cards: [string, string, string][] = [
     ["New orders", String(data.stats.pendingOrders), "Awaiting action"],
-    ["Preparing / active", String(data.stats.activeOrders), "In the kitchen or on the way"],
-    ["Ready", String(data.stats.readyOrders), "Ready to go"],
+    ["Preparing / active", String(data.stats.activeOrders), "Kitchen or on the way"],
+    ["Ready", String(data.stats.readyOrders), "Waiting for delivery"],
     ["Today's revenue", inr(data.stats.todayRevenue), `${data.stats.todayOrders} order${data.stats.todayOrders === 1 ? "" : "s"} today`],
   ];
 
@@ -75,12 +71,10 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
     <>
       <header>
         <div>
-          <p className="eyebrow">RESTAURANT DASHBOARD</p>
+          <p className="eyebrow">DASHBOARD</p>
           <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {data.restaurant.name}.</h1>
         </div>
-        <span className={`status ${data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false ? "delivered" : "cancelled"}`}>
-          {data.restaurant.isOpen && data.restaurant.isAcceptingOrders !== false ? "Accepting orders" : data.restaurant.isOpen ? "Paused, not accepting" : "Temporarily closed"}
-        </span>
+        <span className={`status ${isOpen ? "delivered" : "cancelled"}`}>{isOpen ? "Accepting orders" : data.restaurant.isOpen ? "Paused" : "Closed"}</span>
       </header>
       {notice && <p className="notice">{notice}</p>}
       <section className="stats">
@@ -92,44 +86,29 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
           </article>
         ))}
       </section>
-      <section className="notification-card" style={{ marginBottom: 16, padding: 16, border: "1px solid var(--gray-200)", borderRadius: 12 }}>
-        <p style={{ fontWeight: 800, marginBottom: 6 }}>Notifications</p>
-        <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 10 }}>
-          {notificationPermission === "granted"
-            ? "On. New orders will alert you here."
-            : notificationPermission === "denied"
-              ? "Blocked in your browser. Enable them in browser settings."
-              : notificationPermission === "unsupported"
-                ? "Not supported in this browser."
-                : "Off. Turn on to get alerts for new orders."}
-        </p>
-        {notificationPermission === "default" && (
-          <button
-            className="action"
-            onClick={async () => {
-              try {
-                const result = await Notification.requestPermission();
-                setNotificationPermission(result);
-              } catch {
-                setNotificationPermission("denied");
-              }
-            }}
-          >
-            Enable notifications
-          </button>
-        )}
+
+      {data.ridersEnabled === false && (
+        <p className="notice notice--info">No rider is enabled by admin. You can deliver orders yourself from the Orders page.</p>
+      )}
+
+      <section className="quick-actions">
+        <Link className="action" to="/orders">Open order queue</Link>
+        <Link className="action" to="/menu">Edit menu</Link>
+        <Link className="action" to="/notifications">Send promotion</Link>
+        <Link className="action" to="/restaurant">Restaurant profile</Link>
       </section>
+
       <section className="orders">
         <div className="section-title">
           <div>
             <p className="eyebrow">LIVE QUEUE</p>
             <h2>Recent orders</h2>
           </div>
-          <Link to="/orders">View all orders →</Link>
+          <Link to="/orders">View all →</Link>
         </div>
         {data.recentOrders.length === 0 ? (
           <div className="empty">
-            <p>No orders yet. Once customers order from you, they'll show up here in real time.</p>
+            <p>No orders yet. New orders appear here in real time.</p>
           </div>
         ) : (
           <div className="table">
@@ -155,7 +134,7 @@ export function DashboardPage({ onSetup }: { onSetup: () => void }) {
             ))}
           </div>
         )}
-        <p className="table-note">Last refreshed {data.recentOrders[0] ? timeAgo(data.recentOrders[0].createdAt) : "—"}</p>
+        <p className="table-note">Updated {data.recentOrders[0] ? timeAgo(data.recentOrders[0].createdAt) : "just now"}</p>
       </section>
     </>
   );
