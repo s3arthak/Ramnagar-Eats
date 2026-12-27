@@ -8,7 +8,6 @@ import { User } from "../../models/User.js";
 import { emailService } from "../../services/email.js";
 import { sendPushToUser } from "../../services/push.js";
 import { assertTransition, RESTAURANT_TRANSITIONS } from "../../services/order-status.js";
-import { assignRiderToOrder } from "../../services/rider-assignment.js";
 import { emitOrder, emitToUser, getIo } from "../../sockets/index.js";
 import { orderDto } from "../../utils/order-dto.js";
 import { deliveredEmailDetails } from "../../utils/order-email.js";
@@ -182,11 +181,7 @@ router.patch(
         { $unset: { currentOrderId: 1 }, $set: { riderStatus: "ONLINE" } },
       );
     }
-    // When the order is ready, try to assign a rider automatically (only riders
-    // enabled for this restaurant by the admin).
-    if (order.status === "READY") {
-      void assignRiderToOrder(order.id.toString());
-    }
+    // Riders are assigned manually by the restaurant through the assign-rider route.
     return ok(response, { order: orderDto(order) });
   }),
 );

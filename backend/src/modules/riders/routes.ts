@@ -216,7 +216,7 @@ router.post(
     if (!user) throw notFound("Account not found", "ACCOUNT_NOT_FOUND");
     if (user.riderApproval !== "APPROVED") throw new ApiError(403, "Account not approved", "NOT_APPROVED");
     if (user.riderStatus === "SUSPENDED") throw new ApiError(403, "Account suspended", "SUSPENDED");
-    // Auto-assignment flags currentOrderId so the dashboard shows the delivery;
+    // Assignment flags currentOrderId so the dashboard shows the delivery;
     // accepting the very same order is allowed (only a *different* active
     // delivery blocks acceptance).
     if (user.currentOrderId && user.currentOrderId.toString() !== orderId) {

@@ -606,9 +606,6 @@ export function AdminPage() {
               </div>
               {riderPanelFor === restaurant.id && (
                 <div style={{ padding: "12px 20px", borderTop: "1px solid #edf1ed", background: "#fcfaf7" }}>
-                  <p className="muted" style={{ margin: "0 0 8px" }}>
-                    Enable riders for {restaurant.name}. Only enabled riders can be assigned to this restaurant. If none are enabled, no rider is assigned automatically.
-                  </p>
                   {riders.length === 0 && <p className="muted">No riders registered yet.</p>}
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", marginBottom: 10 }}>
                     {riders

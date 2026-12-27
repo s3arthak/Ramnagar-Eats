@@ -120,7 +120,6 @@ export function MenuPage() {
         </button>
       </header>
       {notice && <p className="notice">{notice}</p>}
-      <p className="notice">Menu changes need admin approval before customers can see them.</p>
 
       <div className="menu-layout">
         <div className="form-card">

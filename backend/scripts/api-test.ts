@@ -1218,7 +1218,7 @@ async function main() {
     }, customer.body.token);
     const list = await request(base, "/api/v1/restaurants?lat=32.80674&lng=75.314854&limit=50");
     const restaurant = list.body.restaurants.find((r: any) => r.name === "Royal Biryani House");
-    // Admin enables this rider for the restaurant so auto-assignment can pick them.
+    // Admin enables this rider for the restaurant so the restaurant can assign them.
     const adminForRider = await loginUser("ramnagareats@gmail.com", "ADMIN");
     const enableRider = await request(base, `/api/v1/admin/restaurants/${restaurant.id}`, {
       method: "PATCH",
@@ -1234,20 +1234,28 @@ async function main() {
     check("order placed for rider flow", order.status === 201 && order.body.order.status === "PLACED");
     const orderId = order.body.order.id;
 
-    // 10. Restaurant confirms → prepares → ready (triggers auto-assignment).
+    // 10. Restaurant confirms → prepares → ready (no automatic assignment).
     const ownerLogin = await loginUser("kitchen@ramnagareats.test", "RESTAURANT");
     await request(base, `/api/v1/restaurant/orders/${orderId}/status`, { method: "PATCH", body: JSON.stringify({ status: "CONFIRMED" }) }, ownerLogin.body.token);
     await request(base, `/api/v1/restaurant/orders/${orderId}/status`, { method: "PATCH", body: JSON.stringify({ status: "PREPARING" }) }, ownerLogin.body.token);
     const readyRes = await request(base, `/api/v1/restaurant/orders/${orderId}/status`, { method: "PATCH", body: JSON.stringify({ status: "READY" }) }, ownerLogin.body.token);
     check("order reaches READY status", readyRes.status === 200 && readyRes.body.order.status === "READY");
 
-    // 11. Wait briefly for async auto-assignment, then check the order.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    const assigned = await request(base, `/api/v1/orders/${orderId}`, {}, customer.body.token);
-    const isAssigned = assigned.body.order.status === "RIDER_ASSIGNED" && assigned.body.order.riderId;
-    check("rider auto-assigned when order reached READY", isAssigned, JSON.stringify(assigned.body.order));
+    // 11. Wait briefly: the order must stay READY because auto-assignment is removed.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const notAssigned = await request(base, `/api/v1/orders/${orderId}`, {}, customer.body.token);
+    check("order stays READY without auto-assignment", notAssigned.body.order.status === "READY" && !notAssigned.body.order.riderId, JSON.stringify(notAssigned.body.order));
 
-    // 12. Auto-assignment flags the rider's active delivery before they accept.
+    // Restaurant lists its enabled riders and assigns one manually.
+    const restaurantRiders = await request(base, "/api/v1/restaurant/riders", {}, ownerLogin.body.token);
+    check("restaurant lists enabled riders", restaurantRiders.status === 200 && restaurantRiders.body.riders.some((r: any) => r.id === riderRegister.body.user.id), JSON.stringify(restaurantRiders.body));
+    const manualAssign = await request(base, `/api/v1/restaurant/orders/${orderId}/assign-rider`, {
+      method: "POST",
+      body: JSON.stringify({ riderId: riderRegister.body.user.id }),
+    }, ownerLogin.body.token);
+    check("restaurant manually assigns enabled rider", manualAssign.status === 200 && manualAssign.body.order.status === "RIDER_ASSIGNED" && manualAssign.body.order.riderId === riderRegister.body.user.id, JSON.stringify(manualAssign.body));
+
+    // 12. Manual assignment flags the rider's active delivery before they accept.
     const noActive = await request(base, "/api/v1/riders/delivery/active", {}, riderJwt);
     check("rider sees the assigned delivery before accept", noActive.status === 200 && noActive.body.order?.status === "RIDER_ASSIGNED", JSON.stringify(noActive.body.order));
 
@@ -1298,7 +1306,7 @@ async function main() {
     const removedRiderRoute = await request(base, "/api/v1/riders/delivery/route", {}, riderJwt);
     check("removed rider route endpoint returns 404", removedRiderRoute.status === 404 && removedRiderRoute.body.code === "NOT_FOUND", JSON.stringify(removedRiderRoute.body));
 
-    // 24. Reject flow: place new order, auto-assign, rider rejects.
+    // 24. Reject flow: place new order, restaurant manually assigns, rider rejects.
     const order2 = await request(base, "/api/v1/orders", {
       method: "POST",
       body: JSON.stringify({ restaurantId: restaurant.id, items: [{ itemId: item.id, quantity: 1 }], addressId: addr.body.address.id, idempotencyKey: "rider-flow-0002" }),
@@ -1306,18 +1314,15 @@ async function main() {
     await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "CONFIRMED" }) }, ownerLogin.body.token);
     await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "PREPARING" }) }, ownerLogin.body.token);
     await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "READY" }) }, ownerLogin.body.token);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    const order2Detail = await request(base, `/api/v1/orders/${order2.body.order.id}`, {}, customer.body.token);
-    const rejectTarget = order2Detail.body.order.status === "RIDER_ASSIGNED" ? order2.body.order.id : null;
-    if (rejectTarget) {
-      const reject = await request(base, `/api/v1/riders/delivery/${rejectTarget}/reject`, { method: "POST" }, riderJwt);
-      check("rider rejects delivery", reject.status === 200);
-      const afterReject = await request(base, `/api/v1/orders/${rejectTarget}`, {}, customer.body.token);
-      check("order returns to READY after reject", afterReject.body.order.status === "READY");
-    } else {
-      check("auto-assign worked for reject test (no rider available or already assigned)", true);
-    }
+    const reassigned = await request(base, `/api/v1/restaurant/orders/${order2.body.order.id}/assign-rider`, {
+      method: "POST",
+      body: JSON.stringify({ riderId: riderRegister.body.user.id }),
+    }, ownerLogin.body.token);
+    check("restaurant assigns rider for reject flow", reassigned.status === 200 && reassigned.body.order.status === "RIDER_ASSIGNED", JSON.stringify(reassigned.body));
+    const reject = await request(base, `/api/v1/riders/delivery/${order2.body.order.id}/reject`, { method: "POST" }, riderJwt);
+    check("rider rejects delivery", reject.status === 200);
+    const afterReject = await request(base, `/api/v1/orders/${order2.body.order.id}`, {}, customer.body.token);
+    check("order returns to READY after reject", afterReject.body.order.status === "READY");
 
     // 25. Customer cannot access rider routes.
     const customerAsRider = await request(base, "/api/v1/riders/me", {}, customer.body.token);

@@ -157,28 +157,22 @@ export function OrdersPage() {
                 <p className="order-tile-address">
                   📍 {order.deliveryAddress.formattedAddress}, {order.deliveryAddress.pincode}
                 </p>
-                {order.status === "READY" && (
+                {order.status === "READY" && riders.length > 0 && (
                   <div className="order-tile-rider" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    {riders.length > 0 ? (
-                      <>
-                        <select
-                          value={riderChoice[order.id] ?? ""}
-                          onChange={(e) => setRiderChoice((prev) => ({ ...prev, [order.id]: e.target.value }))}
-                        >
-                          <option value="">Select rider</option>
-                          {riders.map((rider) => (
-                            <option key={rider.id} value={rider.id}>
-                              {rider.name} ({rider.riderStatus})
-                            </option>
-                          ))}
-                        </select>
-                        <button className="action accept" disabled={busyId === order.id || !riderChoice[order.id]} onClick={() => void assignRider(order)}>
-                          Assign rider
-                        </button>
-                      </>
-                    ) : (
-                      <small className="muted">No rider is enabled for your restaurant. Ask the admin to enable riders.</small>
-                    )}
+                    <select
+                      value={riderChoice[order.id] ?? ""}
+                      onChange={(e) => setRiderChoice((prev) => ({ ...prev, [order.id]: e.target.value }))}
+                    >
+                      <option value="">Select rider</option>
+                      {riders.map((rider) => (
+                        <option key={rider.id} value={rider.id}>
+                          {rider.name} ({rider.riderStatus})
+                        </option>
+                      ))}
+                    </select>
+                    <button className="action accept" disabled={busyId === order.id || !riderChoice[order.id]} onClick={() => void assignRider(order)}>
+                      Assign rider
+                    </button>
                   </div>
                 )}
                 <div className="order-tile-foot">

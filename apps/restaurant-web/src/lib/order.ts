@@ -41,7 +41,7 @@ export const RESTAURANT_NEXT: Record<OrderStatus, OrderStatus[]> = {
   PLACED: ["CONFIRMED", "CANCELLED"],
   CONFIRMED: ["PREPARING", "CANCELLED"],
   PREPARING: ["READY", "CANCELLED"],
-  READY: ["RIDER_ASSIGNED"],
+  READY: [],
   RIDER_ASSIGNED: ["RIDER_ACCEPTED"],
   RIDER_ACCEPTED: ["PICKED_UP"],
   PICKED_UP: ["OUT_FOR_DELIVERY"],
@@ -61,7 +61,7 @@ export function nextAction(status: OrderStatus): { label: string; next: OrderSta
     case "PREPARING":
       return { label: "Mark ready", next: "READY" };
     case "READY":
-      return null; // assign a rider or wait for auto-assignment
+      return null; // restaurant assigns an enabled rider manually
     case "RIDER_ASSIGNED":
       return { label: "Mark rider accepted", next: "RIDER_ACCEPTED" };
     case "RIDER_ACCEPTED":
