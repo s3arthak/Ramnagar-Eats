@@ -111,10 +111,9 @@ function Root() {
 
 export default function App() {
   const skipLanding = new URLSearchParams(window.location.search).has("open");
-  // Only show the install landing at the root URL so direct links such as
-  // /login, /dashboard and /orders open the app pages in a normal browser.
-  const isRootPath = window.location.pathname === "/" || window.location.pathname === "";
-  const showLanding = import.meta.env.PROD && !isStandaloneApp() && !skipLanding && isRootPath;
+  // Show the install landing in a normal browser and open the app only when
+  // installed (standalone) or when ?open=1 is set — same as the customer app.
+  const showLanding = import.meta.env.PROD && !isStandaloneApp() && !skipLanding;
   return (
     <BrowserRouter>
       {showLanding ? (
