@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { authenticate, authorize, type AuthRequest } from "../../middleware/auth.js";
+import { Category } from "../../models/Category.js";
 import { Feedback } from "../../models/Feedback.js";
 import { MenuCategory, MenuItem } from "../../models/Menu.js";
 import { Restaurant } from "../../models/Restaurant.js";
@@ -8,7 +9,7 @@ import { User } from "../../models/User.js";
 import { getServiceArea } from "../../services/service-area.js";
 import { restaurantAvailability } from "../../utils/availability.js";
 import { haversineKm } from "../../utils/geo.js";
-import { asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
+import { ApiError, asyncHandler, badRequest, notFound, ok } from "../../utils/errors.js";
 
 const router = Router();
 
@@ -149,6 +150,22 @@ const restaurantSchema = z.object({
   location: z.object({ lat: z.number().gte(-90).lte(90), lng: z.number().gte(-180).lte(180) }).optional(),
 });
 const categorySchema = z.object({ name: z.string().trim().min(2).max(60), sortOrder: z.number().int().min(0).optional() });
+/** Resolve a restaurant category name against the main home-page categories. */
+async function mainCategoryName(name: string): Promise<string | null> {
+  const wanted = name.trim().toLowerCase();
+  const categories = await Category.find().select("name").lean();
+  const match = categories.find((category) => category.name.trim().toLowerCase() === wanted);
+  return match?.name ?? null;
+}
+
+async function assertCategoryNotAdded(restaurantId: string, name: string, excludeId?: string) {
+  const wanted = name.trim().toLowerCase();
+  const existing = await MenuCategory.find({ restaurantId }).select("_id name").lean();
+  const duplicate = existing.some(
+    (category) => category.name.trim().toLowerCase() === wanted && (!excludeId || category._id.toString() !== excludeId),
+  );
+  if (duplicate) throw new ApiError(409, "This category is already added to your menu", "CATEGORY_EXISTS");
+}
 const itemSchema = z.object({
   categoryId: z.string().min(1),
   name: z.string().trim().min(2).max(120),
@@ -243,15 +260,36 @@ ownerRouter.post("/categories", asyncHandler(async (request: AuthRequest, respon
   if (!parsed.success) throw badRequest(parsed.error.issues[0].message, "VALIDATION_ERROR");
   const restaurant = await currentRestaurant(request);
   if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
-  return ok(response, { category: ownerCategoryDto(await MenuCategory.create({ ...parsed.data, restaurantId: restaurant.id, approvalStatus: "PENDING" })) }, 201);
+  const name = await mainCategoryName(parsed.data.name);
+  if (!name) throw badRequest("Choose a category from the home page categories", "INVALID_CATEGORY");
+  await assertCategoryNotAdded(restaurant.id, name);
+  return ok(response, {
+    category: ownerCategoryDto(
+      await MenuCategory.create({
+        name,
+        sortOrder: parsed.data.sortOrder,
+        restaurantId: restaurant.id,
+        approvalStatus: "PENDING",
+      }),
+    ),
+  }, 201);
 }));
 ownerRouter.patch("/categories/:id", asyncHandler(async (request: AuthRequest, response) => {
   const parsed = categorySchema.partial().safeParse(request.body);
   if (!parsed.success) throw badRequest("Invalid category", "VALIDATION_ERROR");
   const restaurant = await currentRestaurant(request);
+  if (!restaurant) throw badRequest("Complete your restaurant profile first", "RESTAURANT_PROFILE_REQUIRED");
+  const update: Record<string, unknown> = { approvalStatus: "PENDING" };
+  if (parsed.data.sortOrder !== undefined) update.sortOrder = parsed.data.sortOrder;
+  if (parsed.data.name !== undefined) {
+    const name = await mainCategoryName(parsed.data.name);
+    if (!name) throw badRequest("Choose a category from the home page categories", "INVALID_CATEGORY");
+    await assertCategoryNotAdded(restaurant.id, name, String(request.params.id));
+    update.name = name;
+  }
   const category = await MenuCategory.findOneAndUpdate(
-    { _id: request.params.id, restaurantId: restaurant?.id },
-    { ...parsed.data, approvalStatus: "PENDING" },
+    { _id: request.params.id, restaurantId: restaurant.id },
+    update,
     { returnDocument: "after" },
   );
   if (!category) throw notFound("Category not found");

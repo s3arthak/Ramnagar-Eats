@@ -153,20 +153,6 @@ const EMPTY_AREA: ServiceArea = { lat: 32.80674, lng: 75.314854, address: "", pi
 const TABS: Tab[] = ["metrics", "restaurants", "riders", "users", "orders", "menu", "service", "coupons", "banners", "help", "activity"];
 type Tab = "metrics" | "restaurants" | "riders" | "users" | "orders" | "menu" | "service" | "coupons" | "banners" | "help" | "activity";
 
-const TAB_LABELS: Record<Tab, string> = {
-  metrics: "Overview",
-  restaurants: "Restaurants",
-  riders: "Riders",
-  users: "Users",
-  orders: "Orders",
-  menu: "Menu approval",
-  service: "Service area",
-  coupons: "Coupons",
-  banners: "Promotions",
-  help: "Help",
-  activity: "Activity",
-};
-
 function tabFromParam(param?: string): Tab {
   if (param && (TABS as string[]).includes(param)) return param as Tab;
   if (param === "service-area") return "service";
@@ -596,11 +582,6 @@ export function AdminPage() {
     }
   }
 
-  const tabBadge: Partial<Record<Tab, number>> = {
-    riders: metrics?.pendingRiders ?? 0,
-    help: metrics?.openHelpTickets ?? 0,
-    menu: metrics?.pendingMenuItems ?? 0,
-  };
   const daily = metrics?.daily ?? [];
   const dailyMax = Math.max(1, ...daily.map((day) => day.orders));
 
@@ -615,16 +596,7 @@ export function AdminPage() {
       </header>
       {notice && <p className="notice">{notice}</p>}
 
-      <div className="admin-layout">
-        <nav className="admin-tabs" aria-label="Admin sections">
-          {TABS.map((name) => (
-            <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
-              <span>{TAB_LABELS[name]}</span>
-              {(tabBadge[name] ?? 0) > 0 && <em>{tabBadge[name]}</em>}
-            </button>
-          ))}
-        </nav>
-        <div className="admin-content">
+      <div className="admin-content">
           <div className="admin-filters">
             <label>
               From
@@ -1344,7 +1316,6 @@ export function AdminPage() {
           </div>
         </section>
       )}
-        </div>
       </div>
     </>
   );

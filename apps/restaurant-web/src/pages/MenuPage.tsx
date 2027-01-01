@@ -7,19 +7,30 @@ import { ImageUploader } from "../components/ui/ImageUploader";
 
 const EMPTY_ITEM = { name: "", price: "", categoryId: "", description: "", isVeg: true, isAvailable: true, isPopular: false, isRecommended: false, prepTime: 15, image: "" };
 
+interface MainCategory {
+  id: string;
+  name: string;
+  emoji?: string;
+}
+
 export function MenuPage() {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [mainCategories, setMainCategories] = useState<MainCategory[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [items, setItems] = useState<MenuItem[]>([]);
   const [notice, setNotice] = useState("");
-  const [newCategory, setNewCategory] = useState("");
-  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [editing, setEditing] = useState<(typeof EMPTY_ITEM & { id?: string }) | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [categoryData, itemData] = await Promise.all([api.get<{ categories: MenuCategory[] }>("/restaurants/me/categories"), api.get<{ items: MenuItem[] }>("/restaurants/me/menu-items")]);
+      const [categoryData, itemData, mainData] = await Promise.all([
+        api.get<{ categories: MenuCategory[] }>("/restaurants/me/categories"),
+        api.get<{ items: MenuItem[] }>("/restaurants/me/menu-items"),
+        api.get<{ categories: MainCategory[] }>("/categories"),
+      ]);
       setCategories(categoryData.categories);
       setItems(itemData.items);
+      setMainCategories(mainData.categories);
       setNotice("");
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not load your menu");
@@ -30,28 +41,17 @@ export function MenuPage() {
     void load();
   }, [load]);
 
+  const addedNames = new Set(categories.map((category) => category.name.trim().toLowerCase()));
+  const availableCategories = mainCategories.filter((category) => !addedNames.has(category.name.trim().toLowerCase()));
+
   async function addCategory() {
-    if (!newCategory.trim()) return;
+    if (!selectedCategory) return;
     try {
-      await api.post("/restaurants/me/categories", { name: newCategory.trim() });
-      setNewCategory("");
+      await api.post("/restaurants/me/categories", { name: selectedCategory });
+      setSelectedCategory("");
       await load();
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "Could not add category");
-    }
-  }
-
-  async function commitRename() {
-    if (!renaming || !renaming.name.trim()) {
-      setRenaming(null);
-      return;
-    }
-    try {
-      await api.patch(`/restaurants/me/categories/${renaming.id}`, { name: renaming.name.trim() });
-      setRenaming(null);
-      await load();
-    } catch (caught) {
-      setNotice(caught instanceof Error ? caught.message : "Could not rename category");
     }
   }
 
@@ -124,37 +124,34 @@ export function MenuPage() {
       <div className="menu-layout">
         <div className="form-card">
           <h2>Categories</h2>
-          <div className="inline-form">
-            <input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="e.g. Main course" />
-            <button className="action" onClick={() => void addCategory()}>
-              Add
-            </button>
-          </div>
+          <p className="empty-inline">Choose a category shown on the customer home page. New categories need admin approval.</p>
+          {availableCategories.length > 0 ? (
+            <div className="inline-form">
+              <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} aria-label="Choose a category">
+                <option value="">Choose a category</option>
+                {availableCategories.map((category) => (
+                  <option key={category.id} value={category.name}>
+                    {category.emoji ? `${category.emoji} ` : ""}{category.name}
+                  </option>
+                ))}
+              </select>
+              <button className="action" onClick={() => void addCategory()} disabled={!selectedCategory}>
+                Add
+              </button>
+            </div>
+          ) : (
+            mainCategories.length > 0 && <p className="empty-inline">All home page categories are already added.</p>
+          )}
           {categories.length === 0 && <p className="empty-inline">Add a category first.</p>}
           {categories.map((category) => (
             <div className="row" key={category.id}>
-              {renaming?.id === category.id ? (
-                <input
-                  value={renaming.name}
-                  autoFocus
-                  onChange={(event) => setRenaming({ ...renaming, name: event.target.value })}
-                  onBlur={() => void commitRename()}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") void commitRename();
-                  }}
-                />
-              ) : (
-                <span>
-                  {category.name}
-                  {category.approvalStatus && category.approvalStatus !== "APPROVED" && (
-                    <em className="sold"> {category.approvalStatus === "PENDING" ? "pending approval" : "rejected"}</em>
-                  )}
-                </span>
-              )}
+              <span>
+                {category.name}
+                {category.approvalStatus && category.approvalStatus !== "APPROVED" && (
+                  <em className="sold"> {category.approvalStatus === "PENDING" ? "pending approval" : "rejected"}</em>
+                )}
+              </span>
               <span className="row-actions">
-                <button className="icon-btn" onClick={() => setRenaming({ id: category.id, name: category.name })} aria-label={`Rename ${category.name}`}>
-                  <Pencil size={13} />
-                </button>
                 <button className="icon-btn danger" onClick={() => void deleteCategory(category)} aria-label={`Delete ${category.name}`}>
                   <Trash2 size={13} />
                 </button>

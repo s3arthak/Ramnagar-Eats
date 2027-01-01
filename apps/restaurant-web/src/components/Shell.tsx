@@ -3,15 +3,20 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
   BellRing,
+  Bike,
   Check,
   ClipboardList,
+  History,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  MapPin,
   Megaphone,
   Menu,
   Power,
   Store,
+  Ticket,
+  Users,
   UtensilsCrossed,
   Volume2,
   VolumeX,
@@ -43,6 +48,20 @@ const NAV = [
   { path: "/notifications", label: "Promotions", icon: Megaphone },
   { path: "/help", label: "Help", icon: LifeBuoy },
   { path: "/restaurant", label: "Restaurant", icon: Store },
+];
+
+const ADMIN_NAV = [
+  { path: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
+  { path: "/admin/restaurants", label: "Restaurants", icon: Store },
+  { path: "/admin/riders", label: "Riders", icon: Bike },
+  { path: "/admin/users", label: "Users", icon: Users },
+  { path: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { path: "/admin/menu", label: "Menu approval", icon: UtensilsCrossed },
+  { path: "/admin/service", label: "Service area", icon: MapPin },
+  { path: "/admin/coupons", label: "Coupons", icon: Ticket },
+  { path: "/admin/banners", label: "Promotions", icon: Megaphone },
+  { path: "/admin/help", label: "Help", icon: LifeBuoy },
+  { path: "/admin/activity", label: "Activity", icon: History },
 ];
 
 export function Shell({
@@ -287,9 +306,14 @@ export function Shell({
           <>
             <p className="restaurant-name">Platform Admin</p>
             <nav>
-              <NavLink to="/admin" className={({ isActive }) => (isActive ? "active" : "")}>
-                <LayoutDashboard size={16} /> Admin console
-              </NavLink>
+              {ADMIN_NAV.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink key={item.path} to={item.path} end={item.end} className={({ isActive }) => (isActive ? "active" : "")}>
+                    <Icon size={16} /> <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
             </nav>
           </>
         ) : (
