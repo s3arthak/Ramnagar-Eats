@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, Clock3, MapPin, Navigation, Phone, Search, ShoppingBag, Wallet } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Clock3, MapPin, Navigation, Phone, Search, ShoppingBag, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import type { MenuCategory, Restaurant, RestaurantReviews } from "../lib/types";
 import { useCart } from "../context/CartContext";
@@ -30,7 +30,28 @@ export function RestaurantPage() {
   const [query, setQuery] = useState("");
   const [foodFilter, setFoodFilter] = useState<FoodFilter>("ALL");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuCategoryId, setMenuCategoryId] = useState<string | null>(null);
   const categoryRefs = useRef(new Map<string, HTMLElement>());
+
+  const closeMenuModal = useCallback(() => {
+    setMenuOpen(false);
+    setMenuCategoryId(null);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenuModal();
+    };
+    window.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen, closeMenuModal]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -112,6 +133,7 @@ export function RestaurantPage() {
   }
 
   const { restaurant } = data;
+  const modalCategory = menuCategoryId ? data.categories.find((category) => category.id === menuCategoryId) ?? null : null;
   const emoji = restaurant.cuisines[0] ?? "🍽️";
   const availability = restaurant.availability ?? { status: restaurant.isOpen ? "OPEN" : "CLOSED", canOrder: restaurant.isOpen, label: restaurant.isOpen ? "Open" : "Closed" };
   const closed = !availability.canOrder;
@@ -280,15 +302,88 @@ export function RestaurantPage() {
       </div>
       {anyFilteredOut && <p className="empty-inline">Some dishes are hidden by your filters.</p>}
 
-      {/* Floating circular MENU button — scrolls back to the menu top */}
+      {/* Floating circular MENU button — opens the category menu sheet */}
       <button
         className="floating-menu-btn"
-        onClick={() => document.querySelector(".menu-toolbar")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-        aria-label="Back to menu"
+        onClick={() => {
+          setMenuCategoryId(null);
+          setMenuOpen(true);
+        }}
+        aria-label="Open menu categories"
       >
         <BookOpen size={18} />
         Menu
       </button>
+
+      {menuOpen && (
+        <div className="menu-modal-backdrop" onClick={closeMenuModal}>
+          <section
+            className="menu-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={modalCategory ? `${modalCategory.name} menu` : "Menu categories"}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="menu-modal-head">
+              {modalCategory ? (
+                <button type="button" className="menu-modal-icon" onClick={() => setMenuCategoryId(null)} aria-label="Back to categories">
+                  <ChevronLeft size={20} />
+                </button>
+              ) : (
+                <span className="menu-modal-icon-spacer" aria-hidden="true" />
+              )}
+              <div className="menu-modal-title">
+                <p className="eyebrow">{restaurant.name}</p>
+                <h2>{modalCategory ? modalCategory.name : "Menu categories"}</h2>
+              </div>
+              <button type="button" className="menu-modal-icon" onClick={closeMenuModal} aria-label="Close menu">
+                <X size={20} />
+              </button>
+            </header>
+            {modalCategory ? (
+              <div className="menu-modal-body">
+                {modalCategory.items.length === 0 ? (
+                  <p className="empty-inline">No dishes in this category.</p>
+                ) : (
+                  <div className="menu-list menu-modal-list">
+                    {modalCategory.items.map((item) => (
+                      <MenuItemCard
+                        key={item.id}
+                        item={item}
+                        disabled={closed}
+                        quantity={quantities.get(item.id) ?? 0}
+                        onChangeQuantity={(delta) => {
+                          const key = cart.items.find((entry) => entry.itemId === item.id)?.key;
+                          if (key) changeQuantity(key, delta);
+                        }}
+                        onAdd={(customizations) => addItem({ id: restaurant.id, name: restaurant.name }, item, customizations).then((added) => added)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="menu-modal-cats">
+                {data.categories.length === 0 ? (
+                  <p className="empty-inline">No menu categories yet.</p>
+                ) : (
+                  data.categories.map((category) => (
+                    <button
+                      type="button"
+                      key={category.id}
+                      className="menu-modal-cat"
+                      onClick={() => setMenuCategoryId(category.id)}
+                    >
+                      <span>{category.name}</span>
+                      <ChevronRight size={18} />
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       <section className="reviews-section">
         <div className="reviews-head">
