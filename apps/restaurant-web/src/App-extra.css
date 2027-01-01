@@ -365,7 +365,7 @@ img,table{max-width:100%}
 .bell-item-copy time{font-size:10px;color:#9a8573;font-weight:700}
 
 /* ===== Sidebar: never overlap + scrollable ===== */
-aside{height:100vh;position:sticky;top:0;overflow-y:auto;overscroll-behavior:contain}
+@media(min-width:801px){aside{height:100vh;position:sticky;top:0;overflow-y:auto;overscroll-behavior:contain}}
 .sidebar-footer{flex-shrink:0;margin-top:auto;padding-top:14px}
 .sidebar-footer small{display:block;margin-bottom:6px}
 .sidebar-footer .sidebar-action{display:flex!important;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid #4a1c10;background:#3a150c;color:#f4e7df;border-radius:9px;padding:8px 10px;margin-top:7px;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
@@ -391,6 +391,13 @@ aside nav{flex-shrink:0}
   .admin-tabs{position:static;flex-direction:column;max-height:230px;overflow-y:auto}
   .admin-ops{grid-template-columns:repeat(2,1fr)}
   .admin-overview-grid{grid-template-columns:1fr}
+}
+@media(max-width:800px){
+  /* Keep the sidebar as a fixed slide-in drawer below 800px */
+  aside{position:fixed;top:0;left:0;bottom:0;height:100vh;width:260px;z-index:40;transform:translateX(-100%);transition:transform .25s ease;overflow-y:auto;overscroll-behavior:contain}
+  aside.open{transform:translateX(0)}
+  .sidebar-overlay{display:block;z-index:35}
+  main{min-width:0}
 }
 @media(max-width:720px){
   .app-topbar{gap:8px;margin-bottom:14px}
