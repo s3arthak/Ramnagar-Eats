@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { inr } from "../lib/format";
 import type { Address, Order } from "../lib/types";
 import { CartItemRow, CartSummary, CouponInput, EmptyCart, type AppliedCoupon } from "../components/cart";
+import { SwipeToOrder } from "../components/SwipeToOrder";
 import { Spinner } from "../components/ui/Skeleton";
 
 interface RackCoupon {
@@ -245,9 +246,12 @@ export function CheckoutPage() {
             <span>✓ Verified kitchen</span>
             <span>🔔 Order status updates</span>
           </div>
-          <button className="confirm" disabled={!selectedAddress || placing} onClick={() => void placeOrder()}>
-            {placing ? "Placing order…" : `Place order · ${inr(total)}`}
-          </button>
+          <SwipeToOrder
+            label={`Slide to place order · ${inr(total)}`}
+            disabled={!selectedAddress || selectedOutOfRange}
+            loading={placing}
+            onConfirm={() => void placeOrder()}
+          />
           {!selectedAddress && <p className="summary-note">Select a delivery address to continue.</p>}
           {selectedAddress && selectedOutOfRange && (
             <p className="notice notice--error summary-note" role="alert">
