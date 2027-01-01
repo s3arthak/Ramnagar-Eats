@@ -15,6 +15,7 @@ import { Restaurant } from "../../models/Restaurant.js";
 import { User } from "../../models/User.js";
 import { getServiceArea, updateServiceArea } from "../../services/service-area.js";
 import { runReorderNotifications } from "../../services/reorder.js";
+import { sendRestaurantPush } from "../../services/orderAlertService.js";
 import { isPushEnabled, recordAdminNotificationAudit, sendPushToCustomers, sendPushToUser } from "../../services/push.js";
 import { notifyRestaurantOwner, notifyUsers } from "../../services/inbox.js";
 import { NOTIFICATION_TYPES, normalizeNotificationUrl } from "../../utils/notification.js";
@@ -273,6 +274,16 @@ router.patch(
       body: `Admin changed the status to ${nextStatus.toLowerCase().replace(/_/g, " ")}.`,
       url: "/orders",
     });
+    if (nextStatus === "DELIVERED") {
+      void sendRestaurantPush(order.restaurantId.toString(), {
+        type: "ORDER_UPDATE",
+        title: `Order ${order.orderNumber} delivered`,
+        body: `Admin marked the order delivered.`,
+        url: "/orders",
+        tag: `order-${order.id}`,
+        orderId: order.id.toString(),
+      }).catch(() => undefined);
+    }
     // Notify the customer about the status change.
     void sendPushToUser(order.customerId.toString(), {
       type: "ORDER_UPDATE",

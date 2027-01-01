@@ -170,7 +170,11 @@ router.post(
     }
 
     // Loud order alarm push to the restaurant's registered kitchen devices (fire-and-forget).
-    void sendOrderAlert(restaurant.id.toString(), restaurant.fcmTokens ?? [], order.id.toString(), total).catch(() => undefined);
+    void sendOrderAlert(restaurant.id.toString(), restaurant.fcmTokens ?? [], {
+      orderId: order.id.toString(),
+      orderNumber,
+      amount: total,
+    }).catch(() => undefined);
 
     // Push notification to the restaurant owner (fire-and-forget).
     if (restaurant.ownerId) {

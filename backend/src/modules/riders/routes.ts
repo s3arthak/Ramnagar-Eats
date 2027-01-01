@@ -5,6 +5,7 @@ import { authenticate, authorize, signAccessToken, type AuthRequest } from "../.
 import { User, type RiderStatus } from "../../models/User.js";
 import { Order, type OrderStatus } from "../../models/Order.js";
 import { Restaurant } from "../../models/Restaurant.js";
+import { sendRestaurantPush } from "../../services/orderAlertService.js";
 import { sendPushToUser } from "../../services/push.js";
 import { notifyAdmins, notifyRestaurantOwner } from "../../services/inbox.js";
 import { emailService } from "../../services/email.js";
@@ -464,6 +465,14 @@ router.post(
       body: `Delivery completed by ${user?.name ?? "the rider"}.`,
       url: "/orders",
     });
+    void sendRestaurantPush(order.restaurantId.toString(), {
+      type: "ORDER_UPDATE",
+      title: `Order ${order.orderNumber} delivered`,
+      body: `Delivery completed by ${user?.name ?? "the rider"}.`,
+      url: "/orders",
+      tag: `order-${order.id}`,
+      orderId: order.id.toString(),
+    }).catch(() => undefined);
     void notifyAdmins({
       type: "ORDER_DELIVERED",
       title: `Order delivered · ${order.orderNumber}`,

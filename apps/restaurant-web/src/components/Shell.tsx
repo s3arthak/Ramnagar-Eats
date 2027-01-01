@@ -33,6 +33,7 @@ import {
   playTestAlarm,
   playAlertTone,
   showBrowserNotification,
+  syncRestaurantPushToken,
 } from "../utils/orderAlerts";
 
 const NAV = [
@@ -82,6 +83,14 @@ export function Shell({
       setSoundOn(true);
     }
   }, [alarmOn]);
+
+  // If the browser already allows notifications, make sure this device has a push token.
+  useEffect(() => {
+    if (isAdmin) return;
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      void syncRestaurantPushToken();
+    }
+  }, [isAdmin]);
 
   const soundEnabled = useCallback(() => localStorage.getItem("re-order-sound") !== "off", []);
 

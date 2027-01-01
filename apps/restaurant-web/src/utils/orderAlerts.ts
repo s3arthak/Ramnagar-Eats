@@ -242,6 +242,8 @@ export function showBrowserNotification(title: string, body: string, url = "/ord
 }
 
 let wakeLock: any = null;
+let wakeLockListenerAttached = false;
+let swRegistration: ServiceWorkerRegistration | null = null;
 
 async function acquireWakeLock(): Promise<void> {
   try {
@@ -253,37 +255,66 @@ async function acquireWakeLock(): Promise<void> {
   }
 }
 
+/** Single service worker registration (offline cache + push notifications). */
+export async function getRestaurantSWRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  if (swRegistration) return swRegistration;
+  try {
+    if (!import.meta.env.PROD) {
+      swRegistration = (await navigator.serviceWorker.getRegistration("/")) ?? null;
+      return swRegistration;
+    }
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    swRegistration =
+      (await navigator.serviceWorker.ready.catch(async () => (await navigator.serviceWorker.getRegistration("/")) ?? null)) ?? null;
+    return swRegistration;
+  } catch (error) {
+    console.warn("[order-alarm] Service worker registration failed", error);
+    return null;
+  }
+}
+
+async function registerRestaurantToken(): Promise<boolean> {
+  const supported = await isFirebaseMessagingSupported();
+  if (!supported) return false;
+  const messaging = await getFirebaseMessaging();
+  if (!messaging) return false;
+  try {
+    const registration = await getRestaurantSWRegistration();
+    if (!registration) return false;
+    const token = await getToken(messaging, { vapidKey: firebaseVapidKey, serviceWorkerRegistration: registration });
+    if (!token) return false;
+    await api.post("/restaurant/fcm-token", { token });
+    localStorage.setItem("restaurant-fcm-token", token);
+    return true;
+  } catch (error) {
+    console.warn("[order-alarm] token registration failed", error);
+    return false;
+  }
+}
+
+/** Register/refresh the push token without prompting when permission is already granted. */
+export async function syncRestaurantPushToken(): Promise<boolean> {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+  return registerRestaurantToken();
+}
+
 export async function enableRestaurantAlerts(): Promise<"granted" | "denied" | "unsupported"> {
   unlockAudio();
   if (!("Notification" in window)) return "unsupported";
-  const permission = await Notification.requestPermission();
+  const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   if (permission !== "granted") return "denied";
 
-  const supported = await isFirebaseMessagingSupported();
-  if (!supported) {
-    await acquireWakeLock();
-    return "granted";
-  }
-
-  const messaging = await getFirebaseMessaging();
-  if (!messaging) return "granted";
-
-  try {
-    const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-    const token = await getToken(messaging, { vapidKey: firebaseVapidKey, serviceWorkerRegistration: registration });
-    if (token) {
-      await api.post("/restaurant/fcm-token", { token });
-    }
-  } catch (error) {
-    console.warn("[order-alarm] token registration failed", error);
-  }
-
+  await registerRestaurantToken();
   await acquireWakeLock();
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && wakeLock === null) {
-      void acquireWakeLock();
-    }
-  });
+  if (!wakeLockListenerAttached) {
+    wakeLockListenerAttached = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && wakeLock === null) {
+        void acquireWakeLock();
+      }
+    });
+  }
 
   return "granted";
 }
@@ -300,6 +331,8 @@ export function attachForegroundListener(onNewOrder: (orderId: string, payload: 
         startAlarm(orderId);
         onNewOrder(orderId, payload);
       } else if (type === "ORDER_UPDATE" || type === "PROMOTION" || type === "ANNOUNCEMENT") {
+        const title = payload.data?.title;
+        if (title) showBrowserNotification(title, payload.data?.body ?? "", payload.data?.url || "/orders");
         playAlertTone();
       }
     });
