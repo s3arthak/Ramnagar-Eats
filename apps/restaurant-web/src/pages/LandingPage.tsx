@@ -94,13 +94,10 @@ export function LandingPage() {
             <button type="button" className="landing-steps-btn" onClick={() => setShowSteps((value) => !value)}>
               {showSteps ? "Hide steps" : "Install steps"}
             </button>
+            <button type="button" className="landing-steps-btn" onClick={() => { window.location.href = "/?open=1"; }}>
+              Open app
+            </button>
           </div>
-          {installing && (
-            <div className="landing-progress" aria-label="Installing">
-              <div className="landing-progress-bar" />
-              <span>Installing… please wait</span>
-            </div>
-          )}
           {installing && (
             <div className="landing-progress" aria-label="Installing">
               <div className="landing-progress-bar" />
