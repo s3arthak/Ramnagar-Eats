@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, ExternalLink } from "lucide-react";
+import { Download } from "lucide-react";
 import { isIosDevice, isStandaloneApp } from "../lib/install";
 import "../landing.css";
 
@@ -62,11 +62,9 @@ export function LandingPage() {
   if (installed) {
     return (
       <main className="landing-page landing-page--installed" aria-labelledby="landing-title">
-        <section className="landing-card landing-card--open" aria-label="Open app">
+        <section className="landing-card landing-card--open" aria-label="App installed">
           <img className="landing-logo" src="/logo.png?v=2" alt="Ramnagar Eats" width="72" height="72" style={{borderRadius:"50%",objectFit:"cover"}} />
-          <button type="button" className="landing-install-btn" onClick={() => { window.location.href = "/?open=1"; }}>
-            <ExternalLink size={18} /> Open app
-          </button>
+          <p>App installed. Open it from your home screen.</p>
         </section>
       </main>
     );
@@ -93,9 +91,6 @@ export function LandingPage() {
             </button>
             <button type="button" className="landing-steps-btn" onClick={() => setShowSteps((value) => !value)}>
               {showSteps ? "Hide steps" : "Install steps"}
-            </button>
-            <button type="button" className="landing-steps-btn" onClick={() => { window.location.href = "/?open=1"; }}>
-              Open app
             </button>
           </div>
           {installing && (
